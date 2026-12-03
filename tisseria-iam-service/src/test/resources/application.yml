@@ -1,0 +1,32 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${tisseria.iam.cognito.issuer-uri}
+
+tisseria:
+  iam:
+    authentication:
+      session:
+        backend: memory
+        ttl: 3m
+        max-attempts: 5
+    cognito:
+      issuer-uri: https://test.invalid
+      user-pool-id: ca-central-1_TestPool
+      region: ca-central-1
+      human-clients:
+        6e2bvc08qgssveafoh8mpgkaqa: tisseria
+        escalia-human-client-01: escalia
+      human-client-secrets:
+        6e2bvc08qgssveafoh8mpgkaqa: test-human-client-secret
+        escalia-human-client-01: test-escalia-human-secret
+      oauth-token-uri: https://test.invalid/oauth2/token
+      default-machine-scope: tisseria-iam/authentication
+      machine-clients:
+        2hppfq6s3otnsknahm74e0uric: tisseria
+        escalia-machine-client-01: escalia
+      machine-client-secrets:
+        2hppfq6s3otnsknahm74e0uric: test-machine-client-secret
+        escalia-machine-client-01: test-escalia-machine-secret

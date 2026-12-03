@@ -1,0 +1,7 @@
+target/
+.idea/
+docs/
+.env
+.env.*
+!.env.example
+.DS_Store

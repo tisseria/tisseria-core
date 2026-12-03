@@ -1,0 +1,26 @@
+
+# Client 6e2bvc08… : activer ALLOW_ADMIN_USER_PASSWORD_AUTH et/ou ALLOW_USER_PASSWORD_AUTH dans Cognito (voir docs/cognito-integration-guide.md).
+# Valeurs illustratives (zip v1.0). Ajouter une entrée human-clients par produit backoffice.
+# mvn spring-boot:run -Dspring-boot.run.profiles=dev
+tisseria:
+  iam:
+    cognito:
+      issuer-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D
+      user-pool-id: ca-central-1_5TmrFCr2D
+      region: ca-central-1
+      human-clients:
+        6e2bvc08qgssveafoh8mpgkaqa: tisseria
+      human-client-secrets:
+        6e2bvc08qgssveafoh8mpgkaqa: ${TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET:}
+        # ex. second produit sur le même pool :
+        # another-client-id: escalia
+      oauth-token-uri: https://ca-central-15tmrfcr2d.auth.ca-central-1.amazoncognito.com/oauth2/token
+      default-machine-scope: tisseria-iam/authentication
+      machine-clients:
+        2hppfq6s3otnsknahm74e0uric: tisseria
+      machine-client-secrets:
+        2hppfq6s3otnsknahm74e0uric: ${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
+      machine-client-scopes:
+        2hppfq6s3otnsknahm74e0uric: tisseria-iam/authentication
+server:
+  port: 8081

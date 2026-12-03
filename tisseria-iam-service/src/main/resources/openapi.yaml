@@ -1,0 +1,678 @@
+openapi: 3.0.3
+info:
+  title: Tisseria IAM API
+  version: 0.1.0
+  description: Contexte utilisateur humain après validation du access token Cognito.
+  contact:
+    name: Tisseria Platform
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8081
+    description: Développement local
+tags:
+  - name: Authentication
+    description: Identité utilisateur (sans authz complète)
+  - name: MachineAuthentication
+    description: Jetons et contexte client_credentials Cognito
+  - name: GatewayInternal
+    description: Endpoints internes consommés par tisseria-api-gateway (cache Caffeine)
+  - name: EffectiveAccess
+    description: Contexte d'autorisation effectif (rôles + catalogue + droits commerciaux)
+paths:
+  /api/v1/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: postAuthLogin
+      summary: Connexion utilisateur (email + mot de passe)
+      description: |
+        Authentifie via Cognito pour le client humain du produit.
+        Le secret client et la session Cognito restent côté serveur.
+        Un défi intermédiaire renvoie status=CHALLENGE_REQUIRED et un identifiant opaque.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HumanLoginRequest'
+      responses:
+        '200':
+          description: Authentifié ou défi supplémentaire requis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HumanLoginResponse'
+        '401':
+          description: Identifiants invalides
+        '403':
+          description: Produit inconnu, défi non autorisé ou récupération requise
+        '429':
+          description: Trop de tentatives
+        '502':
+          description: Erreur du fournisseur d'identité
+  /api/v1/auth/login/challenges/{challengeId}/respond:
+    post:
+      tags: [Authentication]
+      operationId: postAuthLoginChallengeRespond
+      summary: Répondre à un défi d'authentification
+      description: |
+        Le corps contient exactement un champ parmi newPassword, code et method.
+        La session Cognito n'est jamais renvoyée ni acceptée.
+      security: []
+      parameters:
+        - name: challengeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChallengeRespondRequest'
+      responses:
+        '200':
+          description: Authentifié ou nouveau défi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HumanLoginResponse'
+        '400':
+          description: Code ou réponse invalide
+        '401':
+          description: Identifiants refusés
+        '403':
+          description: Défi non autorisé
+        '410':
+          description: Défi expiré ou déjà consommé
+        '429':
+          description: Trop de tentatives
+        '502':
+          description: Erreur du fournisseur d'identité
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [Authentication]
+      operationId: postAuthPasswordForgot
+      summary: Demander une récupération de mot de passe
+      description: Réponse identique que le compte existe ou non.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordForgotRequest'
+      responses:
+        '200':
+          description: Demande acceptée sans indiquer si le compte existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetAcceptedResponse'
+        '429':
+          description: Trop de tentatives
+        '502':
+          description: Erreur du fournisseur d'identité
+  /api/v1/auth/password/confirm:
+    post:
+      tags: [Authentication]
+      operationId: postAuthPasswordConfirm
+      summary: Confirmer la récupération de mot de passe
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordConfirmRequest'
+      responses:
+        '200':
+          description: Mot de passe mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetAcceptedResponse'
+        '400':
+          description: Code invalide
+        '410':
+          description: Code expiré
+        '429':
+          description: Trop de tentatives
+        '502':
+          description: Erreur du fournisseur d'identité
+  /api/v1/auth/mfa/totp/enroll:
+    post:
+      tags: [Authentication]
+      operationId: postAuthMfaTotpEnroll
+      summary: Démarrer l'enrôlement TOTP volontaire
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Secret TOTP à enregistrer dans l'application d'authentification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpEnrollmentResponse'
+        '401':
+          description: Jeton absent, invalide ou révoqué
+  /api/v1/auth/mfa/totp/verify:
+    post:
+      tags: [Authentication]
+      operationId: postAuthMfaTotpVerify
+      summary: Confirmer l'enrôlement TOTP et l'activer
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpVerifyRequest'
+      responses:
+        '204':
+          description: TOTP activé
+        '400':
+          description: Code invalide
+        '401':
+          description: Jeton absent, invalide ou révoqué
+  /api/v1/auth/security/compromise:
+    post:
+      tags: [Authentication]
+      operationId: postAuthSecurityCompromise
+      summary: Révoquer les sessions du compte authentifié
+      description: |
+        Marque le compte comme compromis, révoque les sessions Cognito et bloque
+        les JWT déjà émis, y compris celui utilisé pour cet appel.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Compte marqué compromis
+        '401':
+          description: Jeton absent ou invalide
+  /api/v1/auth/m2m/token:
+    post:
+      tags: [MachineAuthentication]
+      operationId: postAuthM2mToken
+      summary: Obtenir un access token machine (client_credentials)
+      description: Le secret client machine reste côté serveur ; démo backoffice slice 2.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/M2mTokenRequest'
+      responses:
+        '200':
+          description: Access token Cognito machine
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/M2mTokenResponse'
+        '403':
+          description: Produit inconnu ou client machine non configuré
+  /api/v1/auth/m2m/context:
+    get:
+      tags: [MachineAuthentication]
+      operationId: getAuthM2mContext
+      summary: Contexte client machine courant
+      description: |
+        Résout productCode et scopes depuis un access token machine.
+        Les tokens humains sont rejetés (INVALID_CLIENT_TYPE).
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Contexte machine
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedMachineResponse'
+        '401':
+          description: Token absent ou invalide
+        '403':
+          description: Token humain ou client inconnu
+  /api/v1/auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getAuthMe
+      summary: Utilisateur authentifié courant
+      description: |
+        Retourne les claims Cognito mappés (sub, preferred_username, email, username)
+        et le productCode résolu depuis client_id.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Contexte utilisateur
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedUserResponse'
+              examples:
+                tisseria:
+                  summary: Utilisateur tisseria
+                  value:
+                    authenticated: true
+                    userId: 550e8400-e29b-41d4-a716-446655440000
+                    preferredUsername: alice@tisseria.example
+                    email: alice@tisseria.example
+                    username: alice
+                    productCode: tisseria
+        '401':
+          description: Token absent ou invalide
+  /internal/v1/clients:
+    get:
+      tags: [GatewayInternal]
+      operationId: getInternalClients
+      summary: Registre public des app clients Cognito (sans secrets)
+      description: |
+        Expose la correspondance clientId -> (productId, callerType) pour alimenter
+        le cache Caffeine de tisseria-api-gateway. Réservé aux appelants machine autorisés.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Liste publique des clients enregistrés
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalClientRegistryResponse'
+        '401':
+          description: Token absent ou invalide
+        '403':
+          description: Type d'appelant ou scope insuffisant
+  /internal/v1/identities/resolve:
+    get:
+      tags: [GatewayInternal]
+      operationId: resolveInternalIdentity
+      summary: Résoudre (productId, subject) vers userId interne Tisseria
+      description: |
+        Résout le subject fournisseur vers l'identifiant interne Tisseria pour un produit donné.
+        Ne suppose jamais sub == userId. Réservé aux appelants machine autorisés.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: subject
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Identité interne résolue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedInternalIdentityResponse'
+        '400':
+          description: Paramètre productId ou subject invalide
+        '401':
+          description: Token absent ou invalide
+        '403':
+          description: Type d'appelant ou scope insuffisant
+        '404':
+          description: Aucune identité active pour ce produit et ce subject
+  /api/v1/access/context/me/{tenantId}:
+    get:
+      tags: [EffectiveAccess]
+      operationId: getMyAccessContext
+      summary: Resolve human access context
+      description: |
+        Current authenticated user; product and user derived from trusted token and IAM mapping.
+        Used for initialization and tenant switching. Active user, tenant and membership required.
+        Cache-Control: no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Resolved access context
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessContextResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller, product or membership not authorized
+        '503':
+          description: Required dependency unavailable; fail closed
+  /api/v1/access/context/users/{userId}/{tenantId}:
+    get:
+      tags: [EffectiveAccess]
+      operationId: getUserAccessContext
+      summary: Resolve machine access context
+      description: |
+        Authorized backend resolves explicit target user. Requires access-context.resolve scope.
+        Active user, tenant and membership required. Cache-Control: no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Resolved access context
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessContextResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller, product, scope or membership not authorized
+        '503':
+          description: Required dependency unavailable; fail closed
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    HumanLoginRequest:
+      type: object
+      required: [username, password, productCode]
+      properties:
+        username:
+          type: string
+          description: Email ou identifiant Cognito (pool en email)
+          example: alice@tisseria.example
+        password:
+          type: string
+          format: password
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: tisseria
+    ChallengeRespondRequest:
+      type: object
+      required: [productCode]
+      properties:
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        newPassword:
+          type: string
+          format: password
+          nullable: true
+        code:
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+          description: SOFTWARE_TOKEN_MFA ou SMS_MFA lorsque le défi est MFA_SELECTION_REQUIRED
+    PasswordForgotRequest:
+      type: object
+      required: [username, productCode]
+      properties:
+        username:
+          type: string
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+    PasswordConfirmRequest:
+      type: object
+      required: [username, productCode, code, newPassword]
+      properties:
+        username:
+          type: string
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        code:
+          type: string
+        newPassword:
+          type: string
+          format: password
+    PasswordResetAcceptedResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED]
+    TotpEnrollmentResponse:
+      type: object
+      required: [secretCode]
+      properties:
+        secretCode:
+          type: string
+    TotpVerifyRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+    HumanLoginResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [AUTHENTICATED, CHALLENGE_REQUIRED]
+        accessToken:
+          type: string
+          nullable: true
+        tokenType:
+          type: string
+          example: Bearer
+          nullable: true
+        expiresIn:
+          type: integer
+          format: int32
+          nullable: true
+        refreshToken:
+          type: string
+          nullable: true
+        challenge:
+          $ref: '#/components/schemas/AuthChallenge'
+    AuthChallenge:
+      type: object
+      required: [id, type]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          description: |
+            PASSWORD_CHANGE_REQUIRED, SMS_OTP_REQUIRED, EMAIL_OTP_REQUIRED, SMS_MFA_REQUIRED,
+            TOTP_MFA_REQUIRED, MFA_SETUP_REQUIRED, MFA_SELECTION_REQUIRED
+        reason:
+          type: string
+          nullable: true
+        parameters:
+          $ref: '#/components/schemas/AuthChallengeParameters'
+    AuthChallengeParameters:
+      type: object
+      properties:
+        destination:
+          type: string
+          nullable: true
+        secretCode:
+          type: string
+          nullable: true
+    M2mTokenRequest:
+      type: object
+      required: [productCode]
+      properties:
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: tisseria
+    M2mTokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int32
+    AuthenticatedMachineResponse:
+      type: object
+      required: [authenticated, clientId, productCode, scopes]
+      properties:
+        authenticated:
+          type: boolean
+        clientId:
+          type: string
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        scopes:
+          type: array
+          items:
+            type: string
+    AuthenticatedUserResponse:
+      type: object
+      required: [authenticated, userId, productCode]
+      properties:
+        authenticated:
+          type: boolean
+        userId:
+          type: string
+          description: JWT sub
+        preferredUsername:
+          type: string
+          nullable: true
+          description: JWT preferred_username
+        email:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+          description: JWT username (Cognito)
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: tisseria
+    InternalClientRegistryResponse:
+      type: object
+      required: [clients]
+      properties:
+        clients:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegisteredClientResponse'
+    RegisteredClientResponse:
+      type: object
+      required: [clientId, productId, callerType]
+      properties:
+        clientId:
+          type: string
+        productId:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: escalia
+        callerType:
+          type: string
+          enum: [H2M, M2M]
+    ResolvedInternalIdentityResponse:
+      type: object
+      required: [productId, subject, userId]
+      properties:
+        productId:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: escalia
+        subject:
+          type: string
+        userId:
+          type: string
+    AccessContextResponse:
+      type: object
+      required:
+        - productId
+        - tenantId
+        - userId
+        - membershipId
+        - roles
+        - effectivePermissions
+        - restrictedPermissions
+        - validUntil
+      properties:
+        productId:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: escalia
+        tenantId:
+          type: string
+        userId:
+          type: string
+        membershipId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        effectivePermissions:
+          type: array
+          items:
+            type: string
+        restrictedPermissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RestrictedPermissionResponse'
+        validUntil:
+          type: string
+          format: date-time
+    RestrictedPermissionResponse:
+      type: object
+      required:
+        - permission
+        - reason
+      properties:
+        permission:
+          type: string
+        reason:
+          type: string
+          enum:
+            - SUBSCRIPTION_EXPIRED
+            - TRIAL_EXPIRED
+            - OPTION_EXPIRED
+            - PLAN_REQUIRED
+            - OPTION_REQUIRED
+        expiredAt:
+          type: string
+          format: date-time
+          nullable: true

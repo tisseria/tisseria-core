@@ -1,0 +1,56 @@
+### Connexion — mot de passe temporaire → outcome CHALLENGE + session
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "alice@tisseria.example",
+  "password": "••••••••",
+  "productCode": "tisseria"
+}
+
+### Finaliser NEW_PASSWORD_REQUIRED
+POST {{host}}/api/v1/auth/login/challenges/new-password
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "alice@tisseria.example",
+  "newPassword": "••••••••",
+  "session": "{{cognito_session}}",
+  "productCode": "tisseria"
+}
+
+### Connexion humaine — email + mot de passe (retourne accessToken si CONFIRMED)
+POST {{host}}/api/v1/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "alice@tisseria.example",
+  "password": "••••••••",
+  "productCode": "tisseria"
+}
+
+### M2M — client_credentials via IAM (démo)
+POST {{host}}/api/v1/auth/m2m/token
+Content-Type: application/json
+Accept: application/json
+
+{
+  "productCode": "tisseria"
+}
+
+### M2M contexte — Bearer machine
+GET {{host}}/api/v1/auth/m2m/context
+Accept: application/json
+Authorization: Bearer {{machine_access_token}}
+
+### Contexte utilisateur — token Cognito access (coller le Bearer)
+GET {{host}}/api/v1/auth/me
+Accept: application/json
+Authorization: Bearer {{access_token}}
+
+### Sans token — 401
+GET {{host}}/api/v1/auth/me
+Accept: application/json

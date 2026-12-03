@@ -1,0 +1,11 @@
+package com.tisseria.iam.domain.model
+
+enum class ChallengeType {
+  PASSWORD_CHANGE_REQUIRED,
+  SMS_OTP_REQUIRED,
+  EMAIL_OTP_REQUIRED,
+  SMS_MFA_REQUIRED,
+  TOTP_MFA_REQUIRED,
+  MFA_SETUP_REQUIRED,
+  MFA_SELECTION_REQUIRED,
+}

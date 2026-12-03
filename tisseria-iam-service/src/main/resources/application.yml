@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: tisseria-iam-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${tisseria.iam.cognito.issuer-uri}
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# Cognito : profil dev (ce repo) ou configuration injectée au déploiement (hors repo).
+# Sessions de défi : memory en local. Déploiement : backend redis et redis-uri.
+tisseria:
+  iam:
+    authentication:
+      session:
+        backend: memory
+        ttl: 3m
+        max-attempts: 5
+        redis-uri: redis://localhost:6379
+      policy:
+        force-password-change-on-creation: false
+        force-password-change-on-compromise: true
+        enabled-challenges:
+          - PASSWORD_CHANGE_REQUIRED
+          - TOTP_MFA_REQUIRED
+          - MFA_SETUP_REQUIRED
+          - MFA_SELECTION_REQUIRED
