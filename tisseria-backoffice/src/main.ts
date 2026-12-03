@@ -1,12 +1,12 @@
 import './style.css';
 
-type IamUser = {
-  authenticated: boolean;
-  userId: string;
-  preferredUsername?: string | null;
-  email?: string | null;
-  username?: string | null;
-  productCode: string;
+type CognitoTokenClaims = Record<string, unknown> & {
+  sub?: string;
+  preferred_username?: string;
+  email?: string;
+  username?: string;
+  client_id?: string;
+  exp?: number;
 };
 
 type IamMachine = {
@@ -41,6 +41,35 @@ type M2mTokenResult = {
   expiresIn?: number;
 };
 
+type RestrictedPermission = {
+  permission: string;
+  reason: string;
+};
+
+type EffectiveAccessContext = {
+  productId: string;
+  tenantId: string;
+  userId: string;
+  membershipId: string;
+  roles: string[];
+  effectivePermissions: string[];
+  restrictedPermissions: RestrictedPermission[];
+  validUntil: string;
+};
+
+type InternalJwtPreview = {
+  tokenUse: string;
+  accessToken?: string | null;
+  claims: Record<string, string>;
+  error?: string | null;
+};
+
+type CatalogPermissionsHeadline = {
+  productCode: string;
+  displayName?: string;
+  permissions?: { code: string }[];
+};
+
 type AuthMode = 'h2m' | 'm2m';
 
 class PasswordRecoveryRequiredError extends Error {
@@ -68,17 +97,62 @@ function authPath(suffix: string): string {
   return `${gatewayBaseUrl()}/auth${path}`;
 }
 
+function accessPath(suffix: string): string {
+  const path = suffix.startsWith('/') ? suffix : `/${suffix}`;
+  return `${gatewayBaseUrl()}/access${path}`;
+}
+
+function devPath(suffix: string): string {
+  const path = suffix.startsWith('/') ? suffix : `/${suffix}`;
+  return `${gatewayBaseUrl()}/dev${path}`;
+}
+
+function productPath(suffix: string): string {
+  const path = suffix.startsWith('/') ? suffix : `/${suffix}`;
+  return `${gatewayBaseUrl()}${path}`;
+}
+
 const config = {
   get gatewayBaseUrl() {
     return gatewayBaseUrl();
   },
   productCode: ((import.meta.env.VITE_PRODUCT_CODE as string | undefined) ?? 'tisseria').trim(),
+  get defaultTenantId() {
+    return ((import.meta.env.VITE_DEFAULT_TENANT_ID as string | undefined) ?? 'local').trim();
+  },
 };
 
 let pendingChallenge: PendingChallenge | null = null;
 
-function iamDisplayName(user: IamUser): string {
-  return user.preferredUsername ?? user.email ?? user.username ?? user.userId;
+function decodeTokenClaims(accessToken: string): CognitoTokenClaims {
+  const payload = accessToken.split('.')[1];
+  if (!payload) {
+    throw new Error('Invalid Cognito access token.');
+  }
+  const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  try {
+    return JSON.parse(atob(padded)) as CognitoTokenClaims;
+  } catch {
+    throw new Error('Unable to decode Cognito access token claims.');
+  }
+}
+
+function tokenClaim(claims: CognitoTokenClaims, name: string): string {
+  const value = claims[name];
+  return typeof value === 'string' && value.trim() ? value.trim() : '—';
+}
+
+function tokenDisplayName(claims: CognitoTokenClaims): string {
+  return (
+    tokenClaim(claims, 'preferred_username') !== '—'
+      ? tokenClaim(claims, 'preferred_username')
+      : tokenClaim(claims, 'email') !== '—'
+        ? tokenClaim(claims, 'email')
+        : tokenClaim(claims, 'username') !== '—'
+          ? tokenClaim(claims, 'username')
+          : tokenClaim(claims, 'sub')
+  );
 }
 
 function assertConfig(): void {
@@ -292,6 +366,88 @@ async function reportCompromise(accessToken: string): Promise<void> {
   }
 }
 
+function shortenJwt(jwt: string): string {
+  const trimmed = jwt.trim();
+  if (trimmed.length <= 48) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, 24)}…${trimmed.slice(-16)}`;
+}
+
+function renderClaimsTable(claims: Record<string, string>): string {
+  const rows = Object.entries(claims)
+    .map(
+      ([key, value]) =>
+        `<tr><th scope="row">${escapeHtml(key)}</th><td><code>${escapeHtml(value)}</code></td></tr>`,
+    )
+    .join('');
+  if (!rows) {
+    return '<p class="muted">No claims.</p>';
+  }
+  return `<table class="claims-table"><tbody>${rows}</tbody></table>`;
+}
+
+async function fetchInternalJwtPreview(accessToken: string): Promise<InternalJwtPreview> {
+  const response = await fetch(devPath('/internal-jwt/preview'), {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+  });
+  const body = (await response.json().catch(() => null)) as InternalJwtPreview | null;
+  if (!response.ok) {
+    const message = body?.error?.trim() || `Platform JWT preview failed (${response.status}).`;
+    throw new Error(message);
+  }
+  if (body?.error) {
+    throw new Error(body.error);
+  }
+  return body ?? { tokenUse: 'tisseria-internal', claims: {} };
+}
+
+async function fetchCatalogPermissionsHeadline(
+  accessToken: string,
+): Promise<CatalogPermissionsHeadline> {
+  const response = await fetch(
+    productPath('/v1/products/permissions'),
+    { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' } },
+  );
+  if (!response.ok) {
+    throw new Error(`Catalog API ${response.status}`);
+  }
+  return (await response.json()) as CatalogPermissionsHeadline;
+}
+
+async function fetchMyEffectiveAccess(
+  accessToken: string,
+  tenantId: string,
+): Promise<EffectiveAccessContext> {
+  const response = await fetch(
+    accessPath(`/context/me/${encodeURIComponent(tenantId)}`),
+    {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readIamError(response));
+  }
+  return (await response.json()) as EffectiveAccessContext;
+}
+
+function renderPermissionList(permissions: string[], emptyLabel: string): string {
+  if (permissions.length === 0) {
+    return `<p class="muted">${escapeHtml(emptyLabel)}</p>`;
+  }
+  return `<ul class="perm-list">${permissions
+    .map((permission) => `<li><code class="perm-chip">${escapeHtml(permission)}</code></li>`)
+    .join('')}</ul>`;
+}
+
+function formatValidUntil(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
 async function fetchM2mToken(): Promise<M2mTokenResult> {
   const response = await fetch(authPath('/m2m/token'), {
     method: 'POST',
@@ -459,6 +615,28 @@ async function humanDashboard(): Promise<void> {
       <p class="eyebrow">H2M · PRODUCT ACCESS</p>
       <h1>Welcome to your workspace.</h1>
       <div id="iam-card" class="card"><span class="spinner"></span> Checking IAM session…</div>
+      <div id="access-card" class="card access-card" hidden>
+        <div class="card-icon">◎</div>
+        <div class="access-card-body">
+          <p class="eyebrow">EFFECTIVE ACCESS · COGNITO TOKEN</p>
+          <h2 id="access-title">Resolving tenant…</h2>
+          <p id="access-meta" class="muted">Route <code>/access/**</code> — Bearer Cognito inchangé.</p>
+          <div id="access-effective" class="access-section"></div>
+          <div id="access-restricted" class="access-section" hidden></div>
+        </div>
+      </div>
+      <div id="platform-jwt-card" class="card access-card" hidden>
+        <div class="card-icon">⬡</div>
+        <div class="access-card-body">
+          <p class="eyebrow">PLATFORM JWT · MINT GATEWAY</p>
+          <h2 id="platform-jwt-title">Tisseria internal access token</h2>
+          <p id="platform-jwt-meta" class="muted">Route <code>/api/**</code> — la gateway remplace le Bearer par un JWT RSA Tisseria.</p>
+          <code id="platform-jwt-short" class="secret-inline" hidden></code>
+          <div id="platform-jwt-claims" class="access-section"><span class="spinner"></span></div>
+          <button type="button" id="simulate-product-api" class="secondary-button">Call product API</button>
+          <p id="platform-catalog-note" class="muted fine-print" hidden></p>
+        </div>
+      </div>
       <div id="security-actions" class="card actions-card" hidden>
         <div>
           <p class="eyebrow">Security</p>
@@ -495,28 +673,97 @@ async function humanDashboard(): Promise<void> {
   const card = document.querySelector<HTMLDivElement>('#iam-card')!;
   const actions = document.querySelector<HTMLDivElement>('#security-actions')!;
   try {
-    const response = await fetch(authPath('/me'), {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (response.status === 401) {
-      const failure = await parseIamFailure(response);
-      sessionStorage.removeItem('access_token');
-      if (failure.code === 'ACCESS_REVOKED') {
-        sessionStorage.setItem('expect_security_recovery', '1');
-        window.location.assign('/?reason=access_revoked');
-        return;
-      }
-      throw new Error(failure.message);
-    }
-    if (!response.ok) throw new Error(`IAM returned ${response.status}.`);
-    const user = (await response.json()) as IamUser;
-    if (!user.authenticated) throw new Error('IAM did not confirm authentication.');
-    const loginHint = user.email?.trim() || user.username?.trim();
-    if (loginHint) {
+    const claims = decodeTokenClaims(token);
+    const loginHint = tokenClaim(claims, 'email') !== '—'
+      ? tokenClaim(claims, 'email')
+      : tokenClaim(claims, 'username');
+    if (loginHint !== '—') {
       sessionStorage.setItem('recovery_email_hint', loginHint);
     }
-    card.innerHTML = `<div class="card-icon">✓</div><div><p class="eyebrow">${escapeHtml(user.productCode)} IAM</p><h2>${escapeHtml(iamDisplayName(user))}</h2><p class="muted">User ID · ${escapeHtml(user.userId)}</p></div><span class="status">CONNECTED</span>`;
+    card.innerHTML = `<div class="card-icon">✓</div><div><p class="eyebrow">COGNITO TOKEN · LOCAL CLAIMS</p><h2>${escapeHtml(tokenDisplayName(claims))}</h2><p class="muted">Subject · ${escapeHtml(tokenClaim(claims, 'sub'))} · Client · ${escapeHtml(tokenClaim(claims, 'client_id'))}</p></div><span class="status">TOKEN PRESENT</span>`;
     actions.hidden = false;
+
+    const accessCard = document.querySelector<HTMLDivElement>('#access-card')!;
+    const accessTitle = document.querySelector<HTMLHeadingElement>('#access-title')!;
+    const accessMeta = document.querySelector<HTMLParagraphElement>('#access-meta')!;
+    const accessEffective = document.querySelector<HTMLDivElement>('#access-effective')!;
+    const accessRestricted = document.querySelector<HTMLDivElement>('#access-restricted')!;
+    accessCard.hidden = false;
+    accessTitle.textContent = `Tenant ${config.defaultTenantId}`;
+    accessMeta.textContent = 'Loading effective permissions from IAM…';
+    accessEffective.innerHTML = '<span class="spinner"></span>';
+    try {
+      const access = await fetchMyEffectiveAccess(token, config.defaultTenantId);
+      const roles = access.roles.length > 0 ? access.roles.join(', ') : '(none)';
+      accessTitle.textContent = `Tenant ${access.tenantId}`;
+      accessMeta.textContent = `Membership ${access.membershipId} · roles ${roles} · valid until ${formatValidUntil(access.validUntil)}`;
+      accessEffective.innerHTML = `
+        <p class="eyebrow">Effective permissions</p>
+        ${renderPermissionList(access.effectivePermissions, 'No effective permissions.')}
+      `;
+      if (access.restrictedPermissions.length > 0) {
+        const rows = access.restrictedPermissions
+          .map(
+            (item) =>
+              `<li><code class="perm-chip muted-chip">${escapeHtml(item.permission)}</code> <span class="muted">(${escapeHtml(item.reason)})</span></li>`,
+          )
+          .join('');
+        accessRestricted.hidden = false;
+        accessRestricted.innerHTML = `
+          <p class="eyebrow">Restricted (diagnostic)</p>
+          <ul class="perm-list">${rows}</ul>
+        `;
+      } else {
+        accessRestricted.hidden = true;
+        accessRestricted.innerHTML = '';
+      }
+    } catch (accessError) {
+      const message = accessError instanceof Error ? accessError.message : 'Effective access unavailable.';
+      accessTitle.textContent = 'Effective access unavailable';
+      accessMeta.textContent = message;
+      accessEffective.innerHTML = '';
+      accessRestricted.hidden = true;
+    }
+
+    const platformCard = document.querySelector<HTMLDivElement>('#platform-jwt-card')!;
+    const platformShort = document.querySelector<HTMLElement>('#platform-jwt-short')!;
+    const platformClaims = document.querySelector<HTMLDivElement>('#platform-jwt-claims')!;
+    const simulateProductApi = document.querySelector<HTMLButtonElement>('#simulate-product-api')!;
+    const platformCatalogNote = document.querySelector<HTMLParagraphElement>('#platform-catalog-note')!;
+    platformCard.hidden = false;
+    simulateProductApi.addEventListener('click', () => {
+      simulateProductApi.disabled = true;
+      platformCatalogNote.hidden = false;
+      platformCatalogNote.textContent = 'Calling /v1/products/permissions through the gateway…';
+      void fetchCatalogPermissionsHeadline(token)
+        .then((catalog) => {
+          const count = catalog.permissions?.length ?? 0;
+          platformCatalogNote.textContent =
+            `API OK · ${catalog.productCode} · ${count} permission(s). The gateway sent a Tisseria JWT to the product backend.`;
+        })
+        .catch((error: unknown) => {
+          platformCatalogNote.textContent =
+            error instanceof Error ? error.message : 'Product API call failed.';
+        })
+        .finally(() => {
+          simulateProductApi.disabled = false;
+        });
+    });
+    try {
+      const preview = await fetchInternalJwtPreview(token);
+      const jwt = preview.accessToken?.trim() ?? '';
+      if (jwt) {
+        platformShort.hidden = false;
+        platformShort.textContent = shortenJwt(jwt);
+        platformShort.title = jwt;
+      }
+      platformClaims.innerHTML = `
+        <p class="eyebrow">Claims (mint local)</p>
+        ${renderClaimsTable(preview.claims)}
+      `;
+    } catch (platformError) {
+      platformClaims.innerHTML = `<p class="form-error">${escapeHtml(platformError instanceof Error ? platformError.message : 'Preview unavailable.')}</p>`;
+    }
 
     const securityMsg = document.querySelector<HTMLParagraphElement>('#security-msg')!;
     const enrollPanel = document.querySelector<HTMLDivElement>('#enroll-panel')!;

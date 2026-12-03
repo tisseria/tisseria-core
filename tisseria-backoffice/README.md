@@ -5,11 +5,11 @@ Minimal Vite + TypeScript SPA aligned with **tisseria-iam-service** human authen
 ## Local setup
 
 1. Copy `.env.example` to `.env.local`.
-2. IAM on **8081** (`tisseria-iam-service`, profile `dev`) and **API gateway** on **8888**
+2. IAM on **8081** (`tisseria-iam-service`, profile `local`) and **API gateway** on **8888**
    (`tisseria-api-gateway`, profile `local`). Ajouter `127.0.0.1 api.tisseria.com` dans
    `/etc/hosts`. Configurer `VITE_GATEWAY_BASE_URL=http://api.tisseria.com:8888` dans `.env.local`.
    Côté IAM (obligatoire pour login, sinon `UNKNOWN_PRODUCT: tisseria`) :
-   `export TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET=…` avant `mvn spring-boot:run -Dspring-boot.run.profiles=dev`.
+   `export TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET=…` avant `mvn spring-boot:run -Dspring-boot.run.profiles=local`.
 3. Start the app:
 
 ```bash
@@ -19,6 +19,10 @@ npm run dev
 
 Open `http://localhost:5173/` (tab **H2M**) or `/m2m` (tab **M2M**).
 
+After sign-in, the dashboard decodes the Cognito token locally for display, then calls
+`GET /access/context/me/{tenantId}` once via the gateway (`VITE_DEFAULT_TENANT_ID`, default
+`local`) and lists **effective permissions** from IAM. The browser does not call `/me`.
+
 ### H2M flows
 
 | Route | Purpose |
@@ -27,7 +31,7 @@ Open `http://localhost:5173/` (tab **H2M**) or `/m2m` (tab **M2M**).
 | (in-flow) | `POST /auth/login/challenges/{challengeId}/respond` |
 | `/forgot` | `POST /auth/password/forgot` |
 | `/reset` | `POST /auth/password/confirm` |
-| `/dashboard` | `GET /auth/me`, optional MFA TOTP, `POST /auth/security/compromise` |
+| `/dashboard` | Local Cognito claims, `GET /access/context/me/{tenantId}`, optional MFA TOTP, `POST /auth/security/compromise` |
 
 The browser never sees Cognito client secrets or provider sessions. Only opaque `challenge.id` values are reused.
 
