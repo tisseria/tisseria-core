@@ -1,0 +1,151 @@
+openapi: 3.0.3
+info:
+  title: Tisseria Security Catalog API
+  version: 1.0.0
+  description: |
+    Lecture du catalogue ACL par produit (permissions publiées).
+    Contrat aligné simulateur IAM : module → ressource → action.
+  contact:
+    name: Tisseria Platform
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8080
+    description: Développement local
+tags:
+  - name: ProductCatalog
+    description: Catalogues produits et permissions ACL
+paths:
+  /api/v1/products/{productCode}/permissions:
+    get:
+      tags: [ProductCatalog]
+      operationId: getProductPermissions
+      summary: Permissions ACL d'un produit
+      description: Retourne le catalogue aplati (une entrée par permission) avec métadonnées produit.
+      parameters:
+        - $ref: '#/components/parameters/ProductCode'
+      responses:
+        '200':
+          description: Catalogue trouvé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPermissionsResponse'
+              examples:
+                escalia:
+                  summary: Extrait Escalia
+                  value:
+                    productCode: escalia
+                    displayName: Escalia
+                    catalogVersion: "1.0.0"
+                    schemaVersion: "1.0"
+                    permissions:
+                      - module: Immobilier
+                        moduleKey: immobilier
+                        subModule: Baux
+                        subModuleKey: baux
+                        code: leases-read
+                        label: Consulter les baux
+                        action: READ
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  parameters:
+    ProductCode:
+      name: productCode
+      in: path
+      required: true
+      description: Code produit Tisseria (ex. escalia)
+      schema:
+        type: string
+        pattern: '^[a-z][a-z0-9_]{1,31}$'
+        example: escalia
+  responses:
+    NotFound:
+      description: Produit inconnu ou catalogue absent
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogError'
+          example:
+            code: PRODUCT_NOT_FOUND
+            message: Produit UNKNOWN inconnu
+    BadRequest:
+      description: Paramètre invalide
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogError'
+  schemas:
+    ProductPermissionsResponse:
+      type: object
+      required:
+        - productCode
+        - permissions
+      properties:
+        productCode:
+          type: string
+          example: escalia
+        displayName:
+          type: string
+          nullable: true
+          example: Escalia
+        catalogVersion:
+          type: string
+          nullable: true
+          example: "1.0.0"
+        schemaVersion:
+          type: string
+          nullable: true
+          example: "1.0"
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionEntry'
+    PermissionEntry:
+      type: object
+      required:
+        - module
+        - subModule
+        - code
+      properties:
+        module:
+          type: string
+          description: Libellé module (UI)
+        moduleKey:
+          type: string
+          nullable: true
+          description: Clé technique module (ACL)
+        subModule:
+          type: string
+          description: Libellé ressource / sous-module
+        subModuleKey:
+          type: string
+          nullable: true
+        code:
+          type: string
+          description: Identifiant stable de permission
+        label:
+          type: string
+          nullable: true
+          description: Libellé métier
+        action:
+          $ref: '#/components/schemas/PermissionAction'
+        commercialFeature:
+          type: string
+          nullable: true
+          description: Code forfait / option si permission commerciale
+    PermissionAction:
+      type: string
+      enum: [READ, WRITE, DELETE, EXECUTE, EXPORT, ADMIN]
+    CatalogError:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+          nullable: true

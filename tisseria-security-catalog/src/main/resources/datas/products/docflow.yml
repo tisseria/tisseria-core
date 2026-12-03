@@ -1,0 +1,14 @@
+productCode: docflow
+displayName: DocFlow
+catalogVersion: "1.0.0"
+schemaVersion: "1.0"
+commercialBindings:
+  documents-extract: EXTRACTION
+modules:
+  - module: documents
+    subModules:
+      - id: documents::extraction
+        name: Extraction
+        permissions:
+          - documents-read
+          - documents-extract

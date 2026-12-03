@@ -1,0 +1,19 @@
+### Permissions escalia
+GET {{host}}/api/v1/products/escalia/permissions
+Accept: application/json
+
+### Permissions tisseria
+GET {{host}}/api/v1/products/tisseria/permissions
+Accept: application/json
+
+### Permissions docflow
+GET {{host}}/api/v1/products/docflow/permissions
+Accept: application/json
+
+### Produit inconnu — 404 PRODUCT_NOT_FOUND
+GET {{host}}/api/v1/products/unknown/permissions
+Accept: application/json
+
+### Code produit invalide — 400 INVALID_PRODUCT_CODE
+GET {{host}}/api/v1/products/ESCALIA/permissions
+Accept: application/json

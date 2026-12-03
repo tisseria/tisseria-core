@@ -1,0 +1,11 @@
+productCode: tisseria
+displayName: Tisseria Platform
+catalogVersion: "1.0.0"
+schemaVersion: "1.0"
+modules:
+  - module: administration
+    subModules:
+      - id: administration::produits
+        name: Produits
+        permissions:
+          - products-manage

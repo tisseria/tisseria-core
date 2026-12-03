@@ -1,0 +1,37 @@
+# Structure alignée multiflex-uaa datas/acl_models.yml (module → subModules → permissions).
+# CAUTION: permissions listées ici = source catalogue produit ; garder cohérence avec IAM / menus.
+productCode: escalia
+displayName: Escalia
+catalogVersion: "1.0.0"
+schemaVersion: "1.0"
+commercialBindings:
+  ocr-execute: OCR
+  reports-export: REPORTING
+modules:
+  - module: immobilier
+    subModules:
+      - id: immobilier::baux
+        name: Baux
+        permissions:
+          - leases-read
+          - leases-create
+          - leases-delete
+  - module: finance
+    subModules:
+      - id: finance::paiements
+        name: Paiements
+        permissions:
+          - payments-read
+  - module: automatisation
+    subModules:
+      - id: automatisation::ocr
+        name: OCR
+        permissions:
+          - ocr-read
+          - ocr-execute
+  - module: finance
+    subModules:
+      - id: finance::rapports
+        name: Rapports
+        permissions:
+          - reports-export
