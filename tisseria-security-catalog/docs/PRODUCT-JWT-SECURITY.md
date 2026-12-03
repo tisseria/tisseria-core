@@ -41,6 +41,45 @@ tisseria:
 
 Dépendance Maven : `com.tisseria:tisseria-iam-lib:0.1.0-SNAPSHOT` (voir README du module).
 
+La lib **n’enregistre pas** de `SecurityFilterChain`. Elle enregistre le bean `JwtDecoder` (`tisseriaJwtDecoder`, `TisseriaSecurityAutoConfiguration` → `TisseriaJwtDecoderBuilder`) lorsque `tisseria.security.jwt.jwk-set-uri` est défini et qu’aucun autre `JwtDecoder` n’existe (`@ConditionalOnMissingBean`).
+
+Chaque service produit déclare sa chaîne et **passe ce bean** à `jwt.decoder(...)`. À chaque requête `Authorization: Bearer`, `JwtAuthenticationProvider` appelle `decode` dessus. Un `jwt {}` vide ne le nomme pas : Spring le résout quand même s’il est unique, mais le câblage explicite ci-dessous est celui retenu.
+
+### Kotlin
+
+```kotlin
+@Bean
+fun securityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
+    http
+        .csrf { it.disable() }
+        .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+        .authorizeHttpRequests { auth ->
+            auth.requestMatchers("/api/v1/**").authenticated()
+        }
+        .oauth2ResourceServer { oauth ->
+            oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
+        }
+        .build()
+```
+
+### Java
+
+```java
+@Bean
+SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/api/v1/**").authenticated())
+        .oauth2ResourceServer(oauth2 -> oauth2
+            .jwt(jwt -> jwt.decoder(jwtDecoder)))
+        .build();
+}
+```
+
+`jwtDecoder` est le bean de la lib. Si le service en déclare un autre, `@ConditionalOnMissingBean` empêche la lib d’en créer un second. Plusieurs beans `JwtDecoder` font échouer le démarrage.
+
 ## Access token interne Tisseria (mint gateway)
 
 Émis **uniquement** par la gateway (ou un composant dédié stateless signé avec la même clé), **après** validation du JWT Cognito et des barrières host / `client_id` / révocation.

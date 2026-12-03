@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.web.SecurityFilterChain
 
 @Configuration
@@ -12,7 +13,7 @@ import org.springframework.security.web.SecurityFilterChain
 class CatalogSecurityConfig {
 
     @Bean
-    fun catalogSecurityFilterChain(http: HttpSecurity): SecurityFilterChain =
+    fun catalogSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
         http
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
@@ -22,6 +23,8 @@ class CatalogSecurityConfig {
                     .requestMatchers("/api/v1/**").authenticated()
                     .anyRequest().denyAll()
             }
-            .oauth2ResourceServer { it.jwt {} }
+            .oauth2ResourceServer { oauth ->
+                oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
+            }
             .build()
 }

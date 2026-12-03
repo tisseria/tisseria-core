@@ -26,7 +26,9 @@ Dépendance Maven :
 </dependency>
 ```
 
-Auto-config enregistre un `JwtDecoder` si `tisseria.security.jwt.jwk-set-uri` est défini.
+Auto-config enregistre un `JwtDecoder` si `tisseria.security.jwt.jwk-set-uri` est défini et qu’aucun autre bean `JwtDecoder` n’existe.
+
+La chaîne de filtres reste dans le service. Elle reçoit ce bean et le passe à `jwt.decoder(jwtDecoder)` (Kotlin et Java). `decode` est appelé à chaque Bearer. Exemples : `tisseria-security-catalog/docs/PRODUCT-JWT-SECURITY.md`.
 
 ## Gateway (mint + JWKS)
 
