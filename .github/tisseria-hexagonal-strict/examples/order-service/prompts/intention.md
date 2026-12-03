@@ -1,0 +1,2 @@
+# Commandes — exemple pédagogique
+Créer une commande avec identifiant fourni par le client, référence client et quantité strictement positive. Une commande créée est consultable par identifiant. Un identifiant déjà utilisé est refusé, sans écraser la commande initiale. Une commande inconnue est refusée. Exposer POST et GET HTTP, persister dans MongoDB. Codes stables INVALID_ORDER, ORDER_EXISTS, ORDER_NOT_FOUND. Pas de paiement, événement, authentification ou multitenancy dans cet exemple isolé ; ne pas reprendre cette absence de sécurité dans un produit réel.

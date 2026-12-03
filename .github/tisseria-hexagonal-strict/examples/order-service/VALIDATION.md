@@ -1,0 +1,4 @@
+# Validation
+Compilation effective du domaine, des workflows, du stockage InMemory, du Tester unitaire et des assertions fluent avec kotlinc et Java 21. Exécution effective du smoke test : `Core smoke checks passed`. Le script fourni reproduit ce contrôle sans Maven. Ce contrôle ne constitue pas une exécution JUnit.
+
+Non vérifiés : résolution Maven (Maven absent), disponibilité Spring Boot 4.2.0, compatibilité OpenAPI Generator/Jackson/Spring, compilation des adapters, exécution JUnit UT/IT, Docker/Mongo, conformité HTTP réelle. Les signatures générées et les propriétés de configuration doivent être confirmées lors du premier build. Aucun test architectural automatisé ni exemple i18n/Populator composite ajouté dans cette version. Ne pas déclarer le projet entièrement compilable ou validé avant `mvn verify` réussi.
