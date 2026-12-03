@@ -29,10 +29,12 @@ Configuration centralisée sous `tisseria.iam.cognito` (voir `docs/Tisseria-Cogn
 
 Le `application.yml` de base ne contient **aucune** clé Cognito. Ce dépôt ne porte **pas** la config déployée (staging/prod) : livrée par la plateforme (ConfigMap, Spring Cloud Config, etc.).
 
-**Local** — profil `dev` uniquement (`application-dev.yml`) :
+**Local** — profil `local` uniquement (`application-local.yml`) :
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=dev
+export TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET='...'
+export TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET='...'
+mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 ### N clients humains (multi-produit, même User Pool)

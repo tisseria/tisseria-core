@@ -7,17 +7,19 @@ import com.tisseria.iam.domain.service.EffectiveAccessCalculator
 import com.tisseria.iam.domain.spi.EntitlementResolverSpi
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
+import com.tisseria.iam.domain.spi.LocalHumanAccessProvisioner
 import com.tisseria.iam.domain.spi.MembershipResolverSpi
 import com.tisseria.iam.domain.spi.PermissionCatalogSpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.RolePermissionResolverSpi
 import java.time.Clock
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 @Configuration
-@EnableConfigurationProperties(EffectiveAccessProperties::class)
+@EnableConfigurationProperties(EffectiveAccessProperties::class, LocalEffectiveAccessProperties::class)
 class EffectiveAccessConfig {
 
   @Bean
@@ -36,6 +38,7 @@ class EffectiveAccessConfig {
     calculator: EffectiveAccessCalculator,
     clock: Clock,
     properties: EffectiveAccessProperties,
+    localHumanAccessProvisioner: ObjectProvider<LocalHumanAccessProvisioner>,
   ): ResolveEffectiveAccessApi =
     ResolveEffectiveAccessService(
       humanClientRegistry = humanClientRegistry,
@@ -50,5 +53,6 @@ class EffectiveAccessConfig {
       clock = clock,
       defaultTtl = properties.defaultTtl,
       requiredMachineScope = properties.requiredMachineScope,
+      localHumanAccessProvisioner = localHumanAccessProvisioner.ifAvailable,
     )
 }

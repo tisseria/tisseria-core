@@ -22,7 +22,7 @@ management:
     health:
       show-details: when-authorized
 
-# Cognito : profil dev (ce repo) ou configuration injectée au déploiement (hors repo).
+# Cognito : profil local (application-local.yml) ou configuration injectée au déploiement (hors repo).
 # Sessions de défi : memory en local. Déploiement : backend redis et redis-uri.
 tisseria:
   iam:

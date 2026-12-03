@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 
 @Component
-@Profile("dev")
+@Profile("local")
 class CognitoDevReadinessLogger(
   private val cognitoProperties: CognitoProperties,
   private val humanClientRegistry: HumanClientProductRegistrySpi,
@@ -19,7 +19,7 @@ class CognitoDevReadinessLogger(
     val products =
       cognitoProperties.humanClients.values.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
     if (products.isEmpty()) {
-      log.warn("iam.dev.no_human_products — lancer avec spring.profiles.active=dev et human-clients dans application-dev.yml")
+      log.warn("iam.local.no_human_products — lancer avec spring.profiles.active=local et human-clients dans application-local.yml")
       return
     }
     for (clientId in humanClientRegistry.registeredHumanClientIds()) {
@@ -27,12 +27,12 @@ class CognitoDevReadinessLogger(
       val secret = cognitoProperties.humanClientSecrets[clientId]?.trim().orEmpty()
       if (secret.isEmpty()) {
         log.warn(
-          "iam.dev.human_login_not_ready product={} clientId={} — définir TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET",
+          "iam.local.human_login_not_ready product={} clientId={} — définir TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET",
           product,
           clientId,
         )
       } else {
-        log.info("iam.dev.human_login_ready product={} clientId={}", product, clientId)
+        log.info("iam.local.human_login_ready product={} clientId={}", product, clientId)
       }
     }
   }

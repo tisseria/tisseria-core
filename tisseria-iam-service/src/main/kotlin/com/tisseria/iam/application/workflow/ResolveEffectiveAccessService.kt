@@ -14,6 +14,7 @@ import com.tisseria.iam.domain.spi.PermissionCatalogSpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.RolePermissionResolverSpi
 import java.time.Clock
+import com.tisseria.iam.domain.spi.LocalHumanAccessProvisioner
 import java.time.Duration
 import java.time.Instant
 import org.slf4j.LoggerFactory
@@ -31,6 +32,7 @@ class ResolveEffectiveAccessService(
   private val clock: Clock,
   private val defaultTtl: Duration = DEFAULT_TTL,
   private val requiredMachineScope: String = DEFAULT_MACHINE_SCOPE,
+  private val localHumanAccessProvisioner: LocalHumanAccessProvisioner? = null,
 ) : ResolveEffectiveAccessApi {
 
   override fun resolveForHuman(callerClaims: UserTokenClaims, tenantId: String): AccessContext {
@@ -57,6 +59,7 @@ class ResolveEffectiveAccessService(
     }
 
     val normalizedTenant = requireNonBlankTenant(tenantId)
+    localHumanAccessProvisioner?.ensureHumanPrincipal(productId, callerClaims.subject.trim())
     val mapping =
       failClosed("identity_mapping") {
         identityMappings.findByProductAndSubject(productId, callerClaims.subject.trim())
