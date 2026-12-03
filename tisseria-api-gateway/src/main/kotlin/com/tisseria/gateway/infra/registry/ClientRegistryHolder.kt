@@ -27,6 +27,8 @@ class ClientRegistryHolder {
 
   fun findByClientId(clientId: String): RegisteredClient? = snapshot.get().byClientId[clientId.trim()]
 
+  fun currentSnapshot(): Snapshot = snapshot.get()
+
   fun allClients(): List<RegisteredClient> = snapshot.get().clients
 
   fun refreshedAt(): Instant? = snapshot.get().refreshedAt

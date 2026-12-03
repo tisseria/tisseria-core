@@ -21,6 +21,20 @@ spring:
                 - Path=/access/**
               filters:
                 - RewritePath=/access/(?<remaining>.*), /api/v1/access/${remaining}
+            - id: tisseria-product-permissions
+              uri: ${tisseria.gateway.services.products.tisseria}
+              predicates:
+                - Host=api.tisseria.com
+                - Path=/v1/products/permissions
+              filters:
+                - RewritePath=/v1/products/permissions, /api/v1/products/tisseria/permissions
+            - id: escalia-product-permissions
+              uri: ${tisseria.gateway.services.products.escalia}
+              predicates:
+                - Host=escalia.api.tisseria.com
+                - Path=/v1/products/permissions
+              filters:
+                - RewritePath=/v1/products/permissions, /api/v1/products/escalia/permissions
             - id: tisseria-product-api
               uri: ${tisseria.gateway.services.products.tisseria}
               predicates:
@@ -37,6 +51,6 @@ tisseria:
     services:
       iam: ${TISSERIA_IAM_URI:http://localhost:8081}
       products:
-        tisseria: ${TISSERIA_PRODUCT_BACKEND_URI:http://localhost:8091}
+        tisseria: ${TISSERIA_PRODUCT_BACKEND_URI:http://localhost:8080}
         escalia: ${ESCALIA_PRODUCT_BACKEND_URI:http://localhost:8092}
 

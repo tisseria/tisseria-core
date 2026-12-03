@@ -8,9 +8,10 @@ tisseria:
       issuer-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D
       jwk-set-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D/.well-known/jwks.json
       mint:
-        enabled: ${TISSERIA_INTERNAL_JWT_MINT_ENABLED:false}
+        enabled: ${TISSERIA_INTERNAL_JWT_MINT_ENABLED:true}
         issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
         signing-private-key-pem: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY:}
+        signing-private-key-location: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION:file:.local-secrets/tisseria-internal-jwt-private.pem}
         access-ttl-seconds: ${TISSERIA_INTERNAL_JWT_ACCESS_TTL:900}
         key-id: tisseria-internal-1
   gateway:

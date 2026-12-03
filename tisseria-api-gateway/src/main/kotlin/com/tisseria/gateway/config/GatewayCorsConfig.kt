@@ -60,13 +60,13 @@ class GatewayCorsConfig {
           object : HttpServletResponseWrapper(httpResponse) {
             private fun isCorsHeader(name: String): Boolean = name.startsWith("Access-Control-", ignoreCase = true)
 
-            override fun setHeader(name: String, value: String) {
+            override fun setHeader(name: String, value: String?) {
               if (!isCorsHeader(name)) {
                 super.setHeader(name, value)
               }
             }
 
-            override fun addHeader(name: String, value: String) {
+            override fun addHeader(name: String, value: String?) {
               if (!isCorsHeader(name)) {
                 super.addHeader(name, value)
               }
