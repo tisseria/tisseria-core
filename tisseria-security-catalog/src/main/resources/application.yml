@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: tisseria-security-catalog
+  profiles:
+    default: local
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+api:
+  base-path: ""
+
+tisseria:
+  security:
+    product-id: ${TISSERIA_SECURITY_PRODUCT_ID:tisseria}
+    jwt:
+      mode: ${TISSERIA_SECURITY_JWT_MODE:tisseria-internal}
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI:}

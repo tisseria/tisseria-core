@@ -14,5 +14,5 @@ import kotlin.annotation.AnnotationTarget.CLASS
 @Target(CLASS)
 @Retention(RUNTIME)
 @SpringBootTest(classes = [SecurityCatalogApplication::class, IntegrationTestAutoConfiguration::class])
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters = false)
 annotation class IntegrationTest

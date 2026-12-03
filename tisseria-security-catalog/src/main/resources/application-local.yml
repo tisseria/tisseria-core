@@ -1,0 +1,10 @@
+# Profil dev : JWT interne minté par la gateway locale (voir tisseria-api-gateway/docs/LOCAL-SETUP.md).
+tisseria:
+  security:
+    product-id: tisseria
+    debug:
+      log-token: true
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
