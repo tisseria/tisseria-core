@@ -4,3 +4,5 @@
 **/node_modules/
 **/dist/
 *.iml
+/.local-secrets/
+**/docs/
