@@ -1,0 +1,49 @@
+---
+title: Jetons
+description: Jetons d'accès humain et machine, et le JWT interne reçu par le backend.
+---
+
+<BackendTabs current="tokens" />
+
+L'appelant détient un jeton d'accès Cognito. Un backend produit, sur `/api/**`, reçoit un autre jeton : le JWT interne émis par la passerelle. `/auth/**` et `/access/**` conservent le bearer Cognito. La passerelle n'émet pas de JWT interne pour ces préfixes.
+
+`sub` sur le JWT interne est le sujet du fournisseur. Ce n'est pas un identifiant utilisateur interne.
+
+## Humain vers machine
+
+Un client humain, en général un BFF, obtient ce jeton avec `POST /auth/login` sur l'hôte du produit. Le corps contient le nom d'utilisateur et le mot de passe. Le secret client reste sur IAM.
+
+La réponse est `200`. `status: AUTHENTICATED` signifie que `accessToken` est présent. `status: CHALLENGE_REQUIRED` signifie qu'il n'y a pas encore de jeton : lisez `challenge.id` et `challenge.type`, puis `POST /auth/login/challenges/{challengeId}/respond` avec exactement un seul de `code`, `newPassword` ou `method`.
+
+La passerelle émet le JWT interne plus tard, lorsque ce même jeton d'accès est présenté sur `/api/**`. Le client enregistré pour l'hôte doit être un client humain. Le claim interne `caller_type` vaut alors `H2M`. Un jeton d'un produit est refusé sur l'autre hôte.
+
+## Machine vers machine
+
+Un appelant machine obtient ce jeton avec `POST /auth/m2m/token` sur l'hôte du produit. Envoyez un objet JSON vide. N'envoyez pas le secret client. IAM utilise le client machine configuré pour le produit choisi par l'hôte. `403` signifie que le produit est inconnu ou que ce client n'est pas configuré.
+
+```bash
+curl -s -X POST http://escalia.api.tisseria.com:8888/auth/m2m/token \
+  -H 'content-type: application/json' \
+  -d '{}'
+```
+
+Utilisez l'`accessToken` reçu sur `/api/**` de la même façon qu'un jeton humain. Le claim interne `caller_type` vaut alors `M2M`. `GET /auth/m2m/context` avec ce jeton renvoie le contexte machine. Un jeton humain sur cette route donne `403`.
+
+## JWT interne
+
+Émis uniquement par la passerelle, après le contrôle du jeton Cognito, de l'hôte, du client enregistré et de la révocation. Le service produit le valide localement. Il n'appelle pas Cognito, et il n'appelle pas IAM pour vérifier la signature.
+
+| Claim | Signification |
+| --- | --- |
+| `iss` | Émetteur Tisseria configuré sur la passerelle |
+| `sub` | Sujet du fournisseur |
+| `exp`, `iat` | Durée courte. La valeur par défaut à l'émission est 900 secondes |
+| `jti` | Identifiant du jeton |
+| `token_use` | `access` |
+| `product_id` | `tisseria` ou `escalia`, selon le client enregistré |
+| `client_id` | Client Cognito qui a obtenu le jeton d'accès |
+| `caller_type` | `H2M` ou `M2M` |
+
+Le jeton interne ne porte pas la liste des permissions. Lisez l'[accès effectif](/fr/docs/iam?tab=access) lorsqu'une décision a besoin des rôles ou d'une restriction commerciale.
+
+La clé privée de signature reste sur la passerelle. Les backends ne reçoivent que le JWKS public. Les contrôles et la configuration Spring sont sur [Intégration Spring](/fr/docs/iam/backend/spring). Les deux parcours d'appelant sont dessinés dans le [Playground](/fr/docs/iam/backend/playground).

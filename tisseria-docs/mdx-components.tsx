@@ -1,0 +1,21 @@
+import { ApiReference } from '@/components/api-reference';
+import { AuthPlayground } from '@/components/auth-playground';
+import { BackendTabs } from '@/components/backend-tabs';
+import { CodeTabs } from '@/components/code-tabs';
+import { EndpointBrowser } from '@/components/endpoint-browser';
+import { IamPlayground } from '@/components/iam-playground';
+import defaultMdxComponents from 'fumadocs-ui/mdx';
+import type { MDXComponents } from 'mdx/types';
+
+export function getMDXComponents(components?: MDXComponents): MDXComponents {
+  return {
+    ...defaultMdxComponents,
+    ApiReference,
+    AuthPlayground,
+    BackendTabs,
+    CodeTabs,
+    EndpointBrowser,
+    IamPlayground,
+    ...components,
+  };
+}

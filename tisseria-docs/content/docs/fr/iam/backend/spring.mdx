@@ -1,0 +1,114 @@
+---
+title: Intégration Spring
+description: Comment un service produit valide le JWT interne avec tisseria-iam-lib.
+---
+
+<BackendTabs current="spring" />
+
+`tisseria-iam-lib` enregistre un `JwtDecoder` lorsque `tisseria.security.jwt.jwk-set-uri` est défini. Le service produit active un serveur de ressources sans session et laisse ce décodeur valider le bearer. Le service ne configure pas Cognito.
+
+<CodeTabs labels={['Maven']}>
+
+```xml
+<dependency>
+  <groupId>com.tisseria</groupId>
+  <artifactId>tisseria-iam-lib</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+</CodeTabs>
+
+`product-id` est le produit servi par ce processus. Un jeton dont `product_id` diffère est rejeté.
+
+<CodeTabs labels={['Tisseria', 'Escalia']}>
+
+```yaml
+tisseria:
+  security:
+    product-id: tisseria
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI}
+```
+
+```yaml
+tisseria:
+  security:
+    product-id: escalia
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI}
+```
+
+</CodeTabs>
+
+La chaîne de filtres est sans session. `/actuator/health` et `/actuator/info` restent publics. `/api/v1/**` exige le JWT interne. Tout autre chemin est refusé. Passez le bean `JwtDecoder` enregistré par la bibliothèque.
+
+<CodeTabs labels={['Kotlin', 'Java']}>
+
+```kotlin
+@Bean
+fun catalogSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
+    http
+        .csrf { it.disable() }
+        .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+        .authorizeHttpRequests { auth ->
+            auth
+                .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers("/api/v1/**").authenticated()
+                .anyRequest().denyAll()
+        }
+        .oauth2ResourceServer { oauth ->
+            oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
+        }
+        .build()
+```
+
+```java
+@Bean
+SecurityFilterChain catalogSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+            .requestMatchers("/api/v1/**").authenticated()
+            .anyRequest().denyAll())
+        .oauth2ResourceServer(oauth -> oauth
+            .jwt(jwt -> jwt.decoder(jwtDecoder)))
+        .build();
+}
+```
+
+</CodeTabs>
+
+En mode `tisseria-internal`, le décodeur exige :
+
+- une signature qui correspond au JWKS
+- `iss` égal à `issuer-uri`
+- `exp` et `sub`
+- `token_use` égal à `access`
+- `product_id` égal à `tisseria.security.product-id` lorsque cette propriété est définie
+- un `client_id` non vide
+- `caller_type` égal à `H2M` ou `M2M`
+
+`audience` n'est contrôlé que lorsque `tisseria.security.jwt.audience` n'est pas vide. Laissez-le vide, sauf si la passerelle place cette audience sur le jeton interne.
+
+## Clés
+
+La passerelle signe avec une clé privée. Les services produit ne la voient jamais.
+
+| Où | Réglage |
+| --- | --- |
+| Passerelle seulement | `tisseria.security.jwt.mint.signing-private-key-location`, ou `signing-private-key-pem` |
+| Passerelle et chaque service produit | `TISSERIA_INTERNAL_JWT_ISSUER` |
+| Services produit | `TISSERIA_INTERNAL_JWT_JWKS_URI` |
+
+JWKS local, publié par la passerelle : `http://api.tisseria.com:8888/.well-known/jwks.json`.
+
+L'identifiant de clé à l'émission vaut par défaut `tisseria-internal-1`. La durée de vie du jeton d'accès côté émission vaut par défaut 900 secondes. La clé privée n'est pas versionnée. Une passerelle locale la charge depuis `file:.local-secrets/tisseria-internal-jwt-private.pem`, ou depuis `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`.
+
+La révocation est appliquée sur la passerelle avant l'émission du JWT interne. Le décodeur produit n'appelle pas IAM.

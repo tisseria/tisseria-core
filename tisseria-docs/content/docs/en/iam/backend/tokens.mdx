@@ -1,0 +1,49 @@
+---
+title: Tokens
+description: Human and machine access tokens, and the internal JWT the backend receives.
+---
+
+<BackendTabs current="tokens" />
+
+A caller holds a Cognito access token. A product backend, on `/api/**`, receives a different token: the internal JWT minted by the gateway. `/auth/**` and `/access/**` keep the Cognito bearer. The gateway does not mint an internal JWT for those prefixes.
+
+`sub` on the internal JWT is the provider subject. It is not an internal user id.
+
+## Human to machine
+
+A human client, typically a BFF, obtains this token with `POST /auth/login` on the product host. The body is the username and password. The client secret stays on IAM.
+
+The response is `200`. `status: AUTHENTICATED` means `accessToken` is present. `status: CHALLENGE_REQUIRED` means there is no token yet: read `challenge.id` and `challenge.type`, then `POST /auth/login/challenges/{challengeId}/respond` with exactly one of `code`, `newPassword`, or `method`.
+
+The gateway issues the internal JWT later, when that same access token is presented on `/api/**`. The registered client for the host must be a human client. The internal claim `caller_type` is then `H2M`. A token for one product is refused on the other host.
+
+## Machine to machine
+
+A machine caller obtains this token with `POST /auth/m2m/token` on the product host. Send an empty JSON object. Do not send the client secret. IAM uses the machine client configured for the product selected by the host. `403` means the product is unknown or that client is not configured.
+
+```bash
+curl -s -X POST http://escalia.api.tisseria.com:8888/auth/m2m/token \
+  -H 'content-type: application/json' \
+  -d '{}'
+```
+
+Use the returned `accessToken` on `/api/**` the same way as a human token. The internal claim `caller_type` is then `M2M`. `GET /auth/m2m/context` with that token returns the machine context. A human token on that route is `403`.
+
+## Internal JWT
+
+Minted only by the gateway, after the Cognito token, the host, the registered client, and revocation have been checked. The product service validates it locally. It does not call Cognito, and it does not call IAM to check the signature.
+
+| Claim | Meaning |
+| --- | --- |
+| `iss` | Tisseria issuer configured on the gateway |
+| `sub` | Provider subject |
+| `exp`, `iat` | Short lifetime. The mint default is 900 seconds |
+| `jti` | Token id |
+| `token_use` | `access` |
+| `product_id` | `tisseria` or `escalia`, from the registered client |
+| `client_id` | Cognito client that obtained the access token |
+| `caller_type` | `H2M` or `M2M` |
+
+The internal token does not carry the permission list. Read [effective access](/docs/iam?tab=access) when a decision needs roles or a commercial restriction.
+
+The private signing key stays on the gateway. Backends only receive the public JWKS. The checks and the Spring configuration are on [Spring integration](/docs/iam/backend/spring). The two caller journeys are drawn on the [Playground](/docs/iam/backend/playground).

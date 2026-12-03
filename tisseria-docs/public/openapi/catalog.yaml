@@ -1,0 +1,132 @@
+openapi: 3.0.3
+info:
+  title: Tisseria Security Catalog
+  version: 1.0.0
+  description: |
+    Published ACL catalog for the product selected by the gateway host.
+    Callers do not pass productCode. api.tisseria.com serves tisseria.
+    escalia.api.tisseria.com serves escalia.
+  license:
+    name: Proprietary
+servers:
+  - url: http://api.tisseria.com:8888
+    description: Local gateway, product tisseria
+  - url: http://escalia.api.tisseria.com:8888
+    description: Local gateway, product escalia
+tags:
+  - name: ProductCatalog
+paths:
+  /v1/products/permissions:
+    get:
+      tags: [ProductCatalog]
+      operationId: getProductPermissions
+      summary: ACL permissions of the product
+      description: Flat catalog, one entry per permission, with product metadata.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Catalog found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPermissionsResponse'
+              example:
+                productCode: escalia
+                displayName: Escalia
+                catalogVersion: '1.0.0'
+                schemaVersion: '1.0'
+                permissions:
+                  - module: Immobilier
+                    moduleKey: immobilier
+                    subModule: Baux
+                    subModuleKey: baux
+                    code: leases-read
+                    label: Consulter les baux
+                    action: READ
+        '400':
+          description: Invalid parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogError'
+        '404':
+          description: Unknown product or missing catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogError'
+              example:
+                code: PRODUCT_NOT_FOUND
+                message: Unknown product
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Cognito access token presented to the gateway.
+  schemas:
+    ProductPermissionsResponse:
+      type: object
+      required: [productCode, permissions]
+      properties:
+        productCode:
+          type: string
+          example: escalia
+        displayName:
+          type: string
+          nullable: true
+          example: Escalia
+        catalogVersion:
+          type: string
+          nullable: true
+          example: '1.0.0'
+        schemaVersion:
+          type: string
+          nullable: true
+          example: '1.0'
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionEntry'
+    PermissionEntry:
+      type: object
+      required: [module, subModule, code]
+      properties:
+        module:
+          type: string
+          description: Module label
+        moduleKey:
+          type: string
+          nullable: true
+        subModule:
+          type: string
+          description: Resource label
+        subModuleKey:
+          type: string
+          nullable: true
+        code:
+          type: string
+          description: Stable permission id
+        label:
+          type: string
+          nullable: true
+        action:
+          $ref: '#/components/schemas/PermissionAction'
+        commercialFeature:
+          type: string
+          nullable: true
+          description: Plan or option code when the permission is commercial
+    PermissionAction:
+      type: string
+      enum: [READ, WRITE, DELETE, EXECUTE, EXPORT, ADMIN]
+    CatalogError:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+          nullable: true

@@ -1,0 +1,510 @@
+openapi: 3.0.3
+info:
+  title: Tisseria Identity
+  version: 0.1.0
+  description: |
+    Public identity surface on the Tisseria gateway.
+    Call the product host. On POST /auth/*, the gateway sets productCode from the host
+    and overwrites any value sent by the client.
+    Internal IAM routes are not part of this document.
+  license:
+    name: Proprietary
+servers:
+  - url: http://api.tisseria.com:8888
+    description: Local gateway, product tisseria
+  - url: http://escalia.api.tisseria.com:8888
+    description: Local gateway, product escalia
+tags:
+  - name: Authentication
+  - name: MachineAuthentication
+paths:
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: postAuthLogin
+      summary: Sign in with email and password
+      description: |
+        Authenticates the human client of the product selected by the host.
+        The client secret and the Cognito session stay on the server.
+        A further step returns status=CHALLENGE_REQUIRED and an opaque challenge id.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HumanLoginRequest'
+            example:
+              username: alice@tisseria.example
+              password: change-me
+      responses:
+        '200':
+          description: Authenticated, or a challenge is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HumanLoginResponse'
+              examples:
+                authenticated:
+                  summary: Authenticated
+                  value:
+                    status: AUTHENTICATED
+                    accessToken: example-access-token
+                    tokenType: Bearer
+                    expiresIn: 3600
+                challenge:
+                  summary: Challenge required
+                  value:
+                    status: CHALLENGE_REQUIRED
+                    challenge:
+                      id: chal_example
+                      type: TOTP_MFA_REQUIRED
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Unknown product, challenge not allowed, or recovery required
+        '429':
+          description: Too many attempts
+        '502':
+          description: Identity provider error
+  /auth/login/challenges/{challengeId}/respond:
+    post:
+      tags: [Authentication]
+      operationId: postAuthLoginChallengeRespond
+      summary: Answer an authentication challenge
+      description: |
+        The body contains exactly one of newPassword, code, or method.
+        The Cognito session is never returned or accepted.
+      security: []
+      parameters:
+        - name: challengeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChallengeRespondRequest'
+            example:
+              code: '123456'
+      responses:
+        '200':
+          description: Authenticated, or a new challenge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HumanLoginResponse'
+              examples:
+                authenticated:
+                  summary: Code accepted
+                  value:
+                    status: AUTHENTICATED
+                    accessToken: example-access-token
+                    tokenType: Bearer
+                    expiresIn: 3600
+                nextChallenge:
+                  summary: Another challenge
+                  value:
+                    status: CHALLENGE_REQUIRED
+                    challenge:
+                      id: chal_next
+                      type: MFA_SELECTION_REQUIRED
+        '400':
+          description: Invalid code or response
+        '401':
+          description: Credentials rejected
+        '403':
+          description: Challenge not allowed
+        '410':
+          description: Challenge expired or already used
+        '429':
+          description: Too many attempts
+        '502':
+          description: Identity provider error
+  /auth/password/forgot:
+    post:
+      tags: [Authentication]
+      operationId: postAuthPasswordForgot
+      summary: Request a password reset
+      description: The response is the same whether or not the account exists.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordForgotRequest'
+            example:
+              username: alice@tisseria.example
+      responses:
+        '200':
+          description: Request accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetAcceptedResponse'
+              example:
+                status: ACCEPTED
+        '429':
+          description: Too many attempts
+        '502':
+          description: Identity provider error
+  /auth/password/confirm:
+    post:
+      tags: [Authentication]
+      operationId: postAuthPasswordConfirm
+      summary: Confirm a password reset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordConfirmRequest'
+            example:
+              username: alice@tisseria.example
+              code: '482913'
+              newPassword: a-new-secret
+      responses:
+        '200':
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetAcceptedResponse'
+              example:
+                status: ACCEPTED
+        '400':
+          description: Invalid code
+        '410':
+          description: Code expired
+        '429':
+          description: Too many attempts
+        '502':
+          description: Identity provider error
+  /auth/mfa/totp/enroll:
+    post:
+      tags: [Authentication]
+      operationId: postAuthMfaTotpEnroll
+      summary: Start voluntary TOTP enrollment
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: TOTP secret to store in an authenticator app
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TotpEnrollmentResponse'
+              example:
+                secretCode: JBSWY3DPEHPK3PXP
+        '401':
+          description: Missing, invalid, or revoked token
+  /auth/mfa/totp/verify:
+    post:
+      tags: [Authentication]
+      operationId: postAuthMfaTotpVerify
+      summary: Confirm TOTP enrollment
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TotpVerifyRequest'
+            example:
+              code: '123456'
+      responses:
+        '204':
+          description: TOTP enabled
+        '400':
+          description: Invalid code
+        '401':
+          description: Missing, invalid, or revoked token
+  /auth/security/compromise:
+    post:
+      tags: [Authentication]
+      operationId: postAuthSecurityCompromise
+      summary: Revoke sessions for the authenticated account
+      description: |
+        Marks the account as compromised, revokes Cognito sessions, and blocks
+        JWTs already issued, including the one used for this call.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Account marked compromised
+        '401':
+          description: Missing or invalid token
+  /auth/m2m/token:
+    post:
+      tags: [MachineAuthentication]
+      operationId: postAuthM2mToken
+      summary: Obtain a machine access token
+      description: |
+        Issues a Cognito access token for the machine client configured for the product.
+        The client secret stays on the server. Do not send it.
+        The gateway selects the product from the host.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/M2mTokenRequest'
+      responses:
+        '200':
+          description: Machine access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/M2mTokenResponse'
+              example:
+                accessToken: example-machine-token
+                tokenType: Bearer
+                expiresIn: 3600
+        '403':
+          description: Unknown product or machine client not configured
+  /auth/m2m/context:
+    get:
+      tags: [MachineAuthentication]
+      operationId: getAuthM2mContext
+      summary: Current machine client context
+      description: Human tokens are rejected.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Machine context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedMachineResponse'
+              example:
+                authenticated: true
+                clientId: tisseria-machine
+                productCode: tisseria
+                scopes:
+                  - tisseria-iam/gateway-internal
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Human token or unknown client
+  /auth/me:
+    get:
+      tags: [Authentication]
+      operationId: getAuthMe
+      summary: Current authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticatedUserResponse'
+              example:
+                authenticated: true
+                userId: 550e8400-e29b-41d4-a716-446655440000
+                preferredUsername: alice@tisseria.example
+                email: alice@tisseria.example
+                username: alice
+                productCode: tisseria
+        '401':
+          description: Missing or invalid token
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Cognito access token. Send it to the gateway. Product backends receive a different, internal JWT.
+  schemas:
+    HumanLoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          description: Email or Cognito username
+          example: alice@tisseria.example
+        password:
+          type: string
+          format: password
+        productCode:
+          type: string
+          description: Ignored on the gateway. The host selects the product.
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+    ChallengeRespondRequest:
+      type: object
+      description: Send exactly one of newPassword, code, or method.
+      properties:
+        productCode:
+          type: string
+          description: Ignored on the gateway. The host selects the product.
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        newPassword:
+          type: string
+          format: password
+          nullable: true
+        code:
+          type: string
+          nullable: true
+        method:
+          type: string
+          nullable: true
+          description: SOFTWARE_TOKEN_MFA or SMS_MFA when the challenge is MFA_SELECTION_REQUIRED
+    PasswordForgotRequest:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+        productCode:
+          type: string
+          description: Ignored on the gateway. The host selects the product.
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+    PasswordConfirmRequest:
+      type: object
+      required: [username, code, newPassword]
+      properties:
+        username:
+          type: string
+        productCode:
+          type: string
+          description: Ignored on the gateway. The host selects the product.
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        code:
+          type: string
+        newPassword:
+          type: string
+          format: password
+    PasswordResetAcceptedResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED]
+    TotpEnrollmentResponse:
+      type: object
+      required: [secretCode]
+      properties:
+        secretCode:
+          type: string
+    TotpVerifyRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+    HumanLoginResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [AUTHENTICATED, CHALLENGE_REQUIRED]
+        accessToken:
+          type: string
+          nullable: true
+        tokenType:
+          type: string
+          example: Bearer
+          nullable: true
+        expiresIn:
+          type: integer
+          format: int32
+          nullable: true
+        refreshToken:
+          type: string
+          nullable: true
+        challenge:
+          $ref: '#/components/schemas/AuthChallenge'
+    AuthChallenge:
+      type: object
+      required: [id, type]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          description: |
+            PASSWORD_CHANGE_REQUIRED, SMS_OTP_REQUIRED, EMAIL_OTP_REQUIRED, SMS_MFA_REQUIRED,
+            TOTP_MFA_REQUIRED, MFA_SETUP_REQUIRED, MFA_SELECTION_REQUIRED
+        reason:
+          type: string
+          nullable: true
+        parameters:
+          $ref: '#/components/schemas/AuthChallengeParameters'
+    AuthChallengeParameters:
+      type: object
+      properties:
+        destination:
+          type: string
+          nullable: true
+        secretCode:
+          type: string
+          nullable: true
+    M2mTokenRequest:
+      type: object
+      properties:
+        productCode:
+          type: string
+          description: Ignored on the gateway. The host selects the product.
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: tisseria
+    M2mTokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int32
+    AuthenticatedMachineResponse:
+      type: object
+      required: [authenticated, clientId, productCode, scopes]
+      properties:
+        authenticated:
+          type: boolean
+        clientId:
+          type: string
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        scopes:
+          type: array
+          items:
+            type: string
+    AuthenticatedUserResponse:
+      type: object
+      required: [authenticated, userId, productCode]
+      properties:
+        authenticated:
+          type: boolean
+        userId:
+          type: string
+          description: JWT sub
+        preferredUsername:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+          example: tisseria

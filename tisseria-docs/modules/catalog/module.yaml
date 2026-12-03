@@ -1,0 +1,21 @@
+id: catalog
+title: Security Catalog
+status: stable
+audience: [backend]
+products: [tisseria, escalia]
+contract:
+  source: sibling
+  path: ../tisseria-security-catalog/src/main/resources/openapi.yaml
+  version: 1.0.0
+  checksum: null
+facade:
+  mode: host-rewrite
+  public: /v1/products/permissions
+  upstream: /api/v1/products/{productCode}/permissions
+  productFrom: host
+visibility:
+  includeTags: [ProductCatalog]
+  excludePathPrefixes: [/internal/]
+  excludeTags: [GatewayInternal]
+guides: [overview, integration]
+playground: false

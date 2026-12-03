@@ -1,0 +1,21 @@
+id: identity
+title: Identity
+status: stable
+audience: [human, machine, backend]
+products: [tisseria, escalia]
+contract:
+  source: sibling
+  path: ../tisseria-iam-service/src/main/resources/openapi.yaml
+  version: 0.1.0
+  checksum: null
+facade:
+  mode: prefix
+  publicPrefix: /auth
+  upstreamPrefix: /api/v1/auth
+visibility:
+  includeTags: [Authentication, MachineAuthentication]
+  excludePathPrefixes: [/internal/]
+  excludeTags: [GatewayInternal]
+guides: [overview, integration]
+playground: true
+fixtures: fixtures/identity

@@ -6,3 +6,5 @@
 *.iml
 /.local-secrets/
 **/docs/
+!tisseria-docs/content/docs/
+!tisseria-docs/content/docs/**

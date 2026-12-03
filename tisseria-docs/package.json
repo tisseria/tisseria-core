@@ -1,0 +1,34 @@
+{
+  "name": "tisseria-docs",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "postinstall": "fumadocs-mdx"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "fumadocs-core": "15.8.5",
+    "fumadocs-mdx": "11.10.1",
+    "fumadocs-ui": "15.8.5",
+    "next": "15.5.29",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "redoc": "^2.5.4",
+    "yaml": "1.10.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/mdx": "2.0.14",
+    "@types/node": "20.17.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "postcss": "8.5.34",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  }
+}

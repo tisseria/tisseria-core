@@ -1,0 +1,114 @@
+---
+title: Spring integration
+description: How a product service validates the internal JWT with tisseria-iam-lib.
+---
+
+<BackendTabs current="spring" />
+
+`tisseria-iam-lib` registers a `JwtDecoder` when `tisseria.security.jwt.jwk-set-uri` is set. The product service enables a stateless resource server and lets that decoder validate the bearer. The service does not configure Cognito.
+
+<CodeTabs labels={['Maven']}>
+
+```xml
+<dependency>
+  <groupId>com.tisseria</groupId>
+  <artifactId>tisseria-iam-lib</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+</CodeTabs>
+
+`product-id` is the product this process serves. A token whose `product_id` differs is rejected.
+
+<CodeTabs labels={['Tisseria', 'Escalia']}>
+
+```yaml
+tisseria:
+  security:
+    product-id: tisseria
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI}
+```
+
+```yaml
+tisseria:
+  security:
+    product-id: escalia
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI}
+```
+
+</CodeTabs>
+
+The filter chain is stateless. `/actuator/health` and `/actuator/info` stay public. `/api/v1/**` requires the internal JWT. Every other path is denied. Pass the `JwtDecoder` bean registered by the library.
+
+<CodeTabs labels={['Kotlin', 'Java']}>
+
+```kotlin
+@Bean
+fun catalogSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
+    http
+        .csrf { it.disable() }
+        .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+        .authorizeHttpRequests { auth ->
+            auth
+                .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers("/api/v1/**").authenticated()
+                .anyRequest().denyAll()
+        }
+        .oauth2ResourceServer { oauth ->
+            oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
+        }
+        .build()
+```
+
+```java
+@Bean
+SecurityFilterChain catalogSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+            .requestMatchers("/api/v1/**").authenticated()
+            .anyRequest().denyAll())
+        .oauth2ResourceServer(oauth -> oauth
+            .jwt(jwt -> jwt.decoder(jwtDecoder)))
+        .build();
+}
+```
+
+</CodeTabs>
+
+In mode `tisseria-internal` the decoder requires:
+
+- a signature that matches the JWKS
+- `iss` equal to `issuer-uri`
+- `exp` and `sub`
+- `token_use` equal to `access`
+- `product_id` equal to `tisseria.security.product-id` when that property is set
+- a non-empty `client_id`
+- `caller_type` equal to `H2M` or `M2M`
+
+`audience` is checked only when `tisseria.security.jwt.audience` is not empty. Leave it empty unless the gateway puts that audience on the internal token.
+
+## Keys
+
+The gateway signs with a private key. Product services never see it.
+
+| Where | Setting |
+| --- | --- |
+| Gateway only | `tisseria.security.jwt.mint.signing-private-key-location`, or `signing-private-key-pem` |
+| Gateway and every product service | `TISSERIA_INTERNAL_JWT_ISSUER` |
+| Product services | `TISSERIA_INTERNAL_JWT_JWKS_URI` |
+
+Local JWKS, published by the gateway: `http://api.tisseria.com:8888/.well-known/jwks.json`.
+
+The mint key id defaults to `tisseria-internal-1`. The access token lifetime on the mint side defaults to 900 seconds. The private key is not committed. A local gateway loads it from `file:.local-secrets/tisseria-internal-jwt-private.pem`, or from `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`.
+
+Revocation is enforced on the gateway before the internal JWT is minted. The product decoder does not call IAM.

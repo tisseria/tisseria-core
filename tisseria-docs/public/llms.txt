@@ -1,0 +1,24 @@
+# Tisseria Developers
+
+> Call the gateway host. api.tisseria.com is product tisseria. escalia.api.tisseria.com is product escalia. Internal routes are not documented here. English is the default. French pages use the /fr prefix.
+
+- [Services](/): IAM and Catalog
+- [Services, français](/fr)
+- [IAM public endpoints](/docs/iam): Identity and Effective access
+- [Points d'accès publics IAM](/fr/docs/iam)
+- [Tokens](/docs/iam/backend/tokens): human, machine, and the internal JWT
+- [Jetons](/fr/docs/iam/backend/tokens)
+- [Spring integration](/docs/iam/backend/spring)
+- [Intégration Spring](/fr/docs/iam/backend/spring)
+- [Playground](/docs/iam/backend/playground): BFF login and a call into Escalia
+- [Playground, français](/fr/docs/iam/backend/playground)
+- [Catalog](/docs/catalog)
+- [Catalogue](/fr/docs/catalog)
+- [LocalHost Config](/docs/localhost)
+- [LocalHost Config, français](/fr/docs/localhost)
+
+OpenAPI:
+
+- /openapi/identity.yaml
+- /openapi/access.yaml
+- /openapi/catalog.yaml

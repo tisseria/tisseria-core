@@ -1,0 +1,59 @@
+---
+title: LocalHost Config
+description: Hôtes, ports et variables d'une machine de développement.
+---
+
+Les hôtes et les ports ci-dessous sont les valeurs locales habituelles. Chaque développeur peut les changer. Le reste de ce site utilise ces valeurs dans ses exemples. Si votre machine en utilise d'autres, utilisez les vôtres.
+
+## Hôtes
+
+Associez les hôtes produit à cette machine :
+
+```text
+127.0.0.1 api.tisseria.com
+127.0.0.1 escalia.api.tisseria.com
+```
+
+`api.tisseria.com` sélectionne le produit `tisseria`. `escalia.api.tisseria.com` sélectionne `escalia`. Un jeton d'un produit est refusé sur l'autre hôte.
+
+## Ports
+
+| Processus | Port habituel | Surcharge |
+| --- | --- | --- |
+| Passerelle | 8888 | `server.port` de la passerelle |
+| IAM | 8081 | `TISSERIA_IAM_URI` sur la passerelle, défaut `http://localhost:8081` |
+| Catalogue de sécurité | 8080 | `TISSERIA_PRODUCT_BACKEND_URI`, défaut `http://localhost:8080` |
+| Backend Escalia | 8092 | `ESCALIA_PRODUCT_BACKEND_URI`, défaut `http://localhost:8092` |
+
+Appelez l'hôte de la passerelle, pas le port d'IAM ni celui d'un service produit.
+
+## Profil
+
+Démarrez la passerelle, IAM et le catalogue de sécurité avec le profil `local`.
+
+La passerelle garde la clé de signature interne. Le fichier local habituel, lu depuis le répertoire de travail de la passerelle, est `file:.local-secrets/tisseria-internal-jwt-private.pem`. Générez-le une fois depuis `tisseria-api-gateway` :
+
+```bash
+./docs/generate-local-jwt-keys.sh
+```
+
+Le script n'écrase pas une clé déjà présente. Un autre chemin se règle avec `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`. Les services produit ne reçoivent jamais cette clé privée.
+
+| Variable | Où | Valeur locale habituelle |
+| --- | --- | --- |
+| `TISSERIA_INTERNAL_JWT_ISSUER` | Passerelle et chaque service produit | `https://identity.tisseria.local` |
+| `TISSERIA_INTERNAL_JWT_JWKS_URI` | Services produit | `http://api.tisseria.com:8888/.well-known/jwks.json` |
+| `TISSERIA_INTERNAL_JWT_ACCESS_TTL` | Passerelle | `900` |
+| `TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET` | IAM | le secret du client humain, uniquement sur cette machine |
+| `TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET` | IAM et la passerelle | le même secret du client machine, uniquement sur cette machine |
+
+Les deux secrets viennent de Cognito. La passerelle ne les génère pas, et ils ne sont pas versionnés.
+
+## Contrôle
+
+```bash
+curl -s http://api.tisseria.com:8888/actuator/health
+curl -s http://api.tisseria.com:8888/.well-known/jwks.json
+```
+
+L'URL JWKS est le jeu de clés publiques du JWT interne. Changez l'hôte et le port si votre passerelle n'utilise pas les valeurs ci-dessus.

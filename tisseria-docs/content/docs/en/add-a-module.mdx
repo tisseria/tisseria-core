@@ -1,0 +1,26 @@
+---
+title: Add a module
+description: Publish the next Tisseria API in this site.
+---
+
+A service is a home card, a short page of public endpoints, and one OpenAPI reference. The shell stays as it is.
+
+1. Add `public/openapi/<id>.yaml`. Paths are the ones callers use on the gateway. Leave out `/internal/` routes. If the gateway already forwards `/api/**`, document those paths unchanged and set the servers to `http://api.tisseria.com:8888` and `http://escalia.api.tisseria.com:8888`.
+2. Add the English page in `content/docs/en/<id>.mdx` and the French page in `content/docs/fr/<id>.mdx`, with the endpoint list and the Redoc reference. Add `example` values on each operation so the right-hand samples are filled:
+
+```mdx
+---
+title: Example reference
+description: Gateway paths for this module.
+full: true
+---
+
+<ApiReference spec="/openapi/example.yaml" />
+```
+
+3. Register the page in `content/docs/en/meta.json` and `content/docs/fr/meta.json`.
+4. Add a card in `app/[lang]/page.tsx`.
+
+Protect the service with `tisseria-iam-lib`. Declare permissions in the catalog when the module has authorization. Add a gateway host only for a new product, and a new route only when the public path is not already `/api/**`.
+
+A playground is optional. Reuse the pattern in `components/iam-playground.tsx`: named scenarios, request, status, JSON body, and a visible Simulation label. Do not call the API from the page.

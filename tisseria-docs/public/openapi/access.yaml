@@ -1,0 +1,185 @@
+openapi: 3.0.3
+info:
+  title: Tisseria Effective Access
+  version: 0.1.0
+  description: |
+    Effective authorization context on the Tisseria gateway.
+    The product comes from the access token and the host, not from a client-supplied product code.
+    Responses are Cache-Control no-store. validUntil is an upper bound, not a promise that the context stays valid.
+  license:
+    name: Proprietary
+servers:
+  - url: http://api.tisseria.com:8888
+    description: Local gateway, product tisseria
+  - url: http://escalia.api.tisseria.com:8888
+    description: Local gateway, product escalia
+tags:
+  - name: EffectiveAccess
+paths:
+  /access/context/me/{tenantId}:
+    get:
+      tags: [EffectiveAccess]
+      operationId: getMyAccessContext
+      summary: Access context of the current user
+      description: |
+        Human caller. Active user, tenant, and membership are required.
+        Used when a session starts and when the caller switches tenant.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Resolved access context
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessContextResponse'
+              example:
+                productId: tisseria
+                tenantId: tenant_1
+                userId: 550e8400-e29b-41d4-a716-446655440000
+                membershipId: mem_1
+                roles:
+                  - member
+                effectivePermissions:
+                  - leases-read
+                restrictedPermissions:
+                  - permission: leases-export
+                    reason: PLAN_REQUIRED
+                validUntil: '2026-12-03T18:00:00Z'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller, product, or membership not authorized
+        '503':
+          description: Required dependency unavailable
+  /access/context/users/{userId}/{tenantId}:
+    get:
+      tags: [EffectiveAccess]
+      operationId: getUserAccessContext
+      summary: Access context of a user, for a machine caller
+      description: |
+        Authorized backend resolving an explicit user.
+        Requires the access-context.resolve scope.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            example: 550e8400-e29b-41d4-a716-446655440000
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            example: tenant_1
+      responses:
+        '200':
+          description: Resolved access context
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessContextResponse'
+              example:
+                productId: tisseria
+                tenantId: tenant_1
+                userId: 550e8400-e29b-41d4-a716-446655440000
+                membershipId: mem_1
+                roles:
+                  - member
+                effectivePermissions:
+                  - leases-read
+                restrictedPermissions:
+                  - permission: leases-export
+                    reason: PLAN_REQUIRED
+                validUntil: '2026-12-03T18:00:00Z'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller, product, scope, or membership not authorized
+        '503':
+          description: Required dependency unavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    AccessContextResponse:
+      type: object
+      required:
+        - productId
+        - tenantId
+        - userId
+        - membershipId
+        - roles
+        - effectivePermissions
+        - restrictedPermissions
+        - validUntil
+      properties:
+        productId:
+          type: string
+          example: escalia
+        tenantId:
+          type: string
+        userId:
+          type: string
+        membershipId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        effectivePermissions:
+          type: array
+          description: Permissions granted by the caller's roles. A restriction does not grant a permission.
+          items:
+            type: string
+        restrictedPermissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RestrictedPermissionResponse'
+        validUntil:
+          type: string
+          format: date-time
+          description: Upper bound carried by the response. It does not guarantee the context remains valid until that instant.
+    RestrictedPermissionResponse:
+      type: object
+      required: [permission, reason]
+      properties:
+        permission:
+          type: string
+        reason:
+          type: string
+          enum:
+            - SUBSCRIPTION_EXPIRED
+            - TRIAL_EXPIRED
+            - OPTION_EXPIRED
+            - PLAN_REQUIRED
+            - OPTION_REQUIRED
+        expiredAt:
+          type: string
+          format: date-time
+          nullable: true

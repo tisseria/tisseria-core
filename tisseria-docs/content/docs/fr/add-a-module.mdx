@@ -1,0 +1,26 @@
+---
+title: Ajouter un module
+description: Publier la prochaine API Tisseria sur ce site.
+---
+
+Un service est une carte sur l'accueil, une courte page de points d'accès publics, et une référence OpenAPI. L'enveloppe du site reste la même.
+
+1. Ajoutez `public/openapi/<id>.yaml`. Les chemins sont ceux que les appelants utilisent sur la passerelle. Omettez les routes `/internal/`. Si la passerelle transmet déjà `/api/**`, documentez ces chemins tels quels et fixez les serveurs à `http://api.tisseria.com:8888` et `http://escalia.api.tisseria.com:8888`.
+2. Ajoutez la page en anglais dans `content/docs/en/<id>.mdx` et la page en français dans `content/docs/fr/<id>.mdx`, avec la liste des points d'accès et la référence Redoc. Ajoutez des valeurs `example` sur chaque opération pour remplir les exemples à droite :
+
+```mdx
+---
+title: Exemple de référence
+description: Chemins de passerelle pour ce module.
+full: true
+---
+
+<ApiReference spec="/openapi/example.yaml" />
+```
+
+3. Enregistrez la page dans `content/docs/en/meta.json` et `content/docs/fr/meta.json`.
+4. Ajoutez une carte dans `app/[lang]/page.tsx`.
+
+Protégez le service avec `tisseria-iam-lib`. Déclarez les permissions dans le catalogue lorsque le module a de l'autorisation. Ajoutez un hôte de passerelle seulement pour un nouveau produit, et une nouvelle route seulement lorsque le chemin public n'est pas déjà `/api/**`.
+
+Un playground est facultatif. Reprenez le modèle de `components/iam-playground.tsx` : scénarios nommés, requête, statut, corps JSON, et un libellé Simulation visible. N'appelez pas l'API depuis la page.
