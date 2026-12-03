@@ -1,0 +1,17 @@
+ksl 1.0
+
+project "tisseria-iam-lib" {
+  kind = "root"
+  version = "1.0.0"
+
+  meta {
+    name = "tisseria-iam-lib"
+    description = "Bibliothèque Maven M2M Tisseria — pas un microservice."
+    labels = ["tisseria", "iam-lib", "m2m"]
+  }
+
+  repo {
+    path = "../lib"
+    vcs = "git"
+  }
+}
