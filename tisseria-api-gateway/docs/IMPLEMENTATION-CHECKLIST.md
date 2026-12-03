@@ -6,6 +6,8 @@ Légende : `[x]` terminé · `[~]` en cours / partiel · `[ ]` à faire.
 
 ## 1. Fondation locale
 
+- [x] Contrats `/auth` et `/access` consommés depuis le contrat OpenAPI IAM
+  (pas de copie OpenAPI dans la gateway).
 - [x] Gateway Spring Cloud Gateway Server WebMVC.
 - [x] Aucun WebFlux dans la gateway.
 - [x] Gateway locale sur `8888`.
