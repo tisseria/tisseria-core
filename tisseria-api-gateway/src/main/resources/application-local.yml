@@ -1,0 +1,39 @@
+server:
+  port: 8888
+
+tisseria:
+  security:
+    jwt:
+      mode: edge-cognito
+      issuer-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D
+      jwk-set-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D/.well-known/jwks.json
+      mint:
+        enabled: ${TISSERIA_INTERNAL_JWT_MINT_ENABLED:false}
+        issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
+        signing-private-key-pem: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY:}
+        access-ttl-seconds: ${TISSERIA_INTERNAL_JWT_ACCESS_TTL:900}
+        key-id: tisseria-internal-1
+  gateway:
+    services:
+      iam: http://localhost:8081
+      products:
+        tisseria: ${TISSERIA_PRODUCT_BACKEND_URI:http://localhost:8080}
+        escalia: ${ESCALIA_PRODUCT_BACKEND_URI:http://localhost:8092}
+    caches:
+      client-registry-ttl: 5m
+      identity-ttl: 5m
+      identity-maximum-size: 10000
+    iam-internal:
+      refresh-interval-millis: 120000
+      required-scope: tisseria-iam/gateway-internal
+    host-routing:
+      base-domain: api.tisseria.com
+      default-product-id: tisseria
+    machine-auth:
+      token-uri: https://ca-central-15tmrfcr2d.auth.ca-central-1.amazoncognito.com/oauth2/token
+      client-id: 2hppfq6s3otnsknahm74e0uric
+      client-secret: ${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
+      scope: tisseria-iam/gateway-internal
+    revocation:
+      enabled: ${TISSERIA_GATEWAY_REVOCATION_ENABLED:true}
+      fail-closed: ${TISSERIA_GATEWAY_REVOCATION_FAIL_CLOSED:true}

@@ -1,0 +1,21 @@
+spring:
+  http:
+    client:
+      ssl:
+        bundle: product-client
+  ssl:
+    bundle:
+      pem:
+        product-client:
+          keystore:
+            certificate: ${TISSERIA_MTLS_CLIENT_CERTIFICATE}
+            key: ${TISSERIA_MTLS_CLIENT_PRIVATE_KEY}
+          truststore:
+            certificate: ${TISSERIA_MTLS_CA_CERTIFICATE}
+
+tisseria:
+  gateway:
+    services:
+      products:
+        tisseria: ${TISSERIA_PRODUCT_BACKEND_URI:https://localhost:8443}
+        escalia: ${ESCALIA_PRODUCT_BACKEND_URI:https://localhost:8444}

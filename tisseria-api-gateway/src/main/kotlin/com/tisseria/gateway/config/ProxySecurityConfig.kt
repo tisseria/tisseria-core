@@ -1,0 +1,32 @@
+package com.tisseria.gateway.config
+
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+import org.springframework.security.web.SecurityFilterChain
+
+@Configuration
+@EnableWebSecurity
+class ProxySecurityConfig {
+
+    @Bean
+    fun securityFilterChain(http: HttpSecurity): SecurityFilterChain =
+        http
+            .authorizeHttpRequests { auth ->
+                auth
+                    .requestMatchers(
+                        "/.well-known/**",
+                        "/auth/**",
+                        "/access/**",
+                        "/api/**",
+                        "/actuator/**",
+                    )
+                    .permitAll()
+                    .anyRequest()
+                    .denyAll()
+            }
+            .csrf { it.disable() }
+            .oauth2ResourceServer { it.disable() }
+            .build()
+}

@@ -1,0 +1,42 @@
+server:
+  port: 8888
+
+spring:
+  application:
+    name: tisseria-api-gateway
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: iam-auth
+              uri: ${tisseria.gateway.services.iam}
+              predicates:
+                - Path=/auth/**
+              filters:
+                - RewritePath=/auth/(?<remaining>.*), /api/v1/auth/${remaining}
+            - id: iam-access
+              uri: ${tisseria.gateway.services.iam}
+              predicates:
+                - Path=/access/**
+              filters:
+                - RewritePath=/access/(?<remaining>.*), /api/v1/access/${remaining}
+            - id: tisseria-product-api
+              uri: ${tisseria.gateway.services.products.tisseria}
+              predicates:
+                - Host=api.tisseria.com
+                - Path=/api/**
+            - id: escalia-product-api
+              uri: ${tisseria.gateway.services.products.escalia}
+              predicates:
+                - Host=escalia.api.tisseria.com
+                - Path=/api/**
+
+tisseria:
+  gateway:
+    services:
+      iam: ${TISSERIA_IAM_URI:http://localhost:8081}
+      products:
+        tisseria: ${TISSERIA_PRODUCT_BACKEND_URI:http://localhost:8091}
+        escalia: ${ESCALIA_PRODUCT_BACKEND_URI:http://localhost:8092}
+
