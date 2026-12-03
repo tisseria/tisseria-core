@@ -40,7 +40,8 @@ tisseria:
       mint:
         enabled: true
         issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
-        signing-private-key-pem: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY}
+        signing-private-key-location: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION:file:.local-secrets/tisseria-internal-jwt-private.pem}
+        # optionnel (Vault / CI) : signing-private-key-pem
 ```
 
 Voir `tisseria-security-catalog/docs/PRODUCT-JWT-SECURITY.md`.
