@@ -22,6 +22,7 @@
     <modules>
         <module>tisseria-iam-lib</module>
         <module>tisseria-iam-service</module>
+        <module>tisseria-job</module>
         <module>tisseria-api-gateway</module>
         <module>tisseria-security-catalog</module>
     </modules>

@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: tisseria-job
+
+# Les adresses et le topic sont dans application-local.yml.
+# Sans profil, aucun scheduler ne démarre.

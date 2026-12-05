@@ -1,0 +1,18 @@
+# mvn spring-boot:run -Dspring-boot.run.profiles=local
+tisseria:
+  job:
+    kafka:
+      bootstrap-servers: localhost:9092
+    relays:
+      # Toutes les minutes, à la seconde 0.
+      # Un passage encore en cours laisse passer le tick suivant.
+      - name: access-invalidation-escalia
+        uri: mongodb://localhost:27017
+        database: tisseria-iam
+        collection: outbox
+        eventType: AccessContextInvalidated
+        productId: escalia
+        topic: tisseria.local.iam.escalia.events
+        cron: "0 * * * * *"
+        # Efface une ligne 7 jours après publishedAt. Une ligne sans date reste.
+        ttl: 7d
