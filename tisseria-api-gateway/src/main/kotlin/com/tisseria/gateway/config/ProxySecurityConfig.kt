@@ -21,6 +21,8 @@ class ProxySecurityConfig {
                         "/.well-known/**",
                         "/auth/**",
                         "/access/**",
+                        "/tenants/**",
+                        "/provisioning",
                         "/v1/**",
                         "/api/**",
                         "/dev/**",

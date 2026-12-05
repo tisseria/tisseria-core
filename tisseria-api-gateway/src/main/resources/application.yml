@@ -21,6 +21,18 @@ spring:
                 - Path=/access/**
               filters:
                 - RewritePath=/access/(?<remaining>.*), /api/v1/access/${remaining}
+            - id: iam-tenants
+              uri: ${tisseria.gateway.services.iam}
+              predicates:
+                - Path=/tenants/**
+              filters:
+                - RewritePath=/tenants/(?<remaining>.*), /api/v1/tenants/${remaining}
+            - id: iam-provisioning
+              uri: ${tisseria.gateway.services.iam}
+              predicates:
+                - Path=/provisioning
+              filters:
+                - RewritePath=/provisioning, /api/v1/provisioning
             - id: tisseria-product-permissions
               uri: ${tisseria.gateway.services.products.tisseria}
               predicates:
