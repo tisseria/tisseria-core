@@ -21,6 +21,6 @@ full: true
 3. Enregistrez la page dans `content/docs/en/meta.json` et `content/docs/fr/meta.json`.
 4. Ajoutez une carte dans `app/[lang]/page.tsx`.
 
-Protégez le service avec `tisseria-iam-lib`. Déclarez les permissions dans le catalogue lorsque le module a de l'autorisation. Ajoutez un hôte de passerelle seulement pour un nouveau produit, et une nouvelle route seulement lorsque le chemin public n'est pas déjà `/api/**`.
+Protégez le service avec `tisseria-iam-lib`. Déclarez les permissions dans le catalogue lorsque le module a de l'autorisation. Un nouveau produit suit [Enregistrer un produit](/fr/docs/register-a-product) avant d'ajouter une page ici. Ajoutez un hôte de passerelle seulement pour ce produit, et une nouvelle route seulement lorsque le chemin public n'est pas déjà `/api/**`.
 
 Un playground est facultatif. Reprenez le modèle de `components/iam-playground.tsx` : scénarios nommés, requête, statut, corps JSON, et un libellé Simulation visible. N'appelez pas l'API depuis la page.

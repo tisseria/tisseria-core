@@ -17,6 +17,12 @@ La réponse est `200`. `status: AUTHENTICATED` signifie que `accessToken` est pr
 
 La passerelle émet le JWT interne plus tard, lorsque ce même jeton d'accès est présenté sur `/api/**`. Le client enregistré pour l'hôte doit être un client humain. Le claim interne `caller_type` vaut alors `H2M`. Un jeton d'un produit est refusé sur l'autre hôte.
 
+Lorsque le jeton d'accès approche de l'expiration, appelez `POST /auth/refresh` sur le même hôte. Le corps contient le nom d'utilisateur et le refresh token. N'envoyez pas le secret client. IAM appelle Cognito et ne conserve pas le refresh token. La réponse est un nouvel `accessToken`. Le produit garde son contexte d'accès jusqu'à `validUntil` : un nouveau jeton ne change pas les droits.
+
+Changer de tenant ne fabrique pas de jeton. Appelez `GET /access/context/me/{tenantId}` avec le même bearer humain. La réponse ne contient que ce tenant. Un membership absent donne `403`.
+
+`POST /auth/logout` avec le bearer humain révoque la session Cognito. Le produit jette ensuite son contexte d'accès local. Le jeton d'accès déjà signé reste acceptable jusqu'à `exp`. Un changement de membership publie `AccessContextInvalidated` pour que le produit jette le cache avant `validUntil`. Voir [Invalidation d'accès](/fr/docs/iam/backend/invalidation).
+
 ## Machine vers machine
 
 Un appelant machine obtient ce jeton avec `POST /auth/m2m/token` sur l'hôte du produit. Envoyez un objet JSON vide. N'envoyez pas le secret client. IAM utilise le client machine configuré pour le produit choisi par l'hôte. `403` signifie que le produit est inconnu ou que ce client n'est pas configuré.

@@ -1,0 +1,65 @@
+---
+title: Register a product
+description: Terraform, secrets, IAM, the catalog, then the gateway. In that order.
+---
+
+A product is not a row in a database. Register it in the order below. IAM reads the result at startup. A `client_id` that is not in this configuration is refused.
+
+`productCode` is lowercase and stable. The public host is that code followed by `.api.tisseria.com`, for example `docflow.api.tisseria.com`. `api.tisseria.com` stays the product `tisseria`.
+
+<ol className="reg-timeline">
+  <li>
+    <h2>Terraform</h2>
+    <p>The environment already has one Cognito user pool. Do not create a pool per product. Terraform adds two app clients in that pool: one human client and one machine client.</p>
+    <p>That Terraform is not in this repository yet. The guide is not published: <a href="/docs/terraform">Terraform</a>.</p>
+  </li>
+  <li>
+    <h2>Secrets</h2>
+    <p>Put the human client secret and the machine client secret in the secret store. They never go in Git, and they never go in a database.</p>
+    <p>The names below are the ones used today for the product <code>tisseria</code>. They are an example. They will change.</p>
+    <ul>
+      <li><code>TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET</code></li>
+      <li><code>TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET</code></li>
+    </ul>
+  </li>
+  <li>
+    <h2>IAM</h2>
+    <p>Service <code>tisseria-iam-service</code>. Local file <code>src/main/resources/application-local.yml</code>. A deployed environment injects the same keys outside the repository. The keys are <code>tisseria.iam.cognito</code>.</p>
+    <p>Each map key is a Cognito app client id. The value is the <code>productCode</code>. The secret values are references to step 2, not the secret itself.</p>
+    <pre><code>{`tisseria:
+  iam:
+    cognito:
+      human-clients:
+        <human-client-id>: docflow
+      human-client-secrets:
+        <human-client-id>: \${TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET:}
+      machine-clients:
+        <machine-client-id>: docflow
+      machine-client-secrets:
+        <machine-client-id>: \${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
+      machine-client-scopes:
+        <machine-client-id>: tisseria-iam/authentication`}</code></pre>
+  </li>
+  <li>
+    <h2>Catalog</h2>
+    <p>Service <code>tisseria-security-catalog</code>. File <code>src/main/resources/datas/products/docflow.yml</code> when the product code is <code>docflow</code>. The file name is the product code. This file is the ACL of that product: modules, permissions, and <code>catalogVersion</code>. IAM does not copy it.</p>
+    <p>The gateway already publishes it as <code>GET /v1/products/permissions</code>. The host selects the product. <code>docflow.api.tisseria.com</code> reads <code>datas/products/docflow.yml</code>.</p>
+  </li>
+  <li>
+    <h2>Gateway</h2>
+    <p>Service <code>tisseria-api-gateway</code>. File <code>src/main/resources/application.yml</code>. Add the host, the backend address, the permissions route, and the <code>/api/**</code> route. Restart IAM and the gateway after the YAML from step 3 is in place. There is still no database write.</p>
+    <pre><code>{`- id: docflow-product-permissions
+  uri: \${tisseria.gateway.services.products.docflow}
+  predicates:
+    - Host=docflow.api.tisseria.com
+    - Path=/v1/products/permissions
+  filters:
+    - RewritePath=/v1/products/permissions, /api/v1/products/docflow/permissions
+- id: docflow-product-api
+  uri: \${tisseria.gateway.services.products.docflow}
+  predicates:
+    - Host=docflow.api.tisseria.com
+    - Path=/api/**`}</code></pre>
+    <p>Under <code>tisseria.gateway.services.products</code>, <code>docflow</code> is the address of that product backend. The permissions route must reach <code>tisseria-security-catalog</code>, the service that reads the file from step 4.</p>
+  </li>
+</ol>

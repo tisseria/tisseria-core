@@ -21,6 +21,6 @@ full: true
 3. Register the page in `content/docs/en/meta.json` and `content/docs/fr/meta.json`.
 4. Add a card in `app/[lang]/page.tsx`.
 
-Protect the service with `tisseria-iam-lib`. Declare permissions in the catalog when the module has authorization. Add a gateway host only for a new product, and a new route only when the public path is not already `/api/**`.
+Protect the service with `tisseria-iam-lib`. Declare permissions in the catalog when the module has authorization. A new product follows [Register a product](/docs/register-a-product) before any page is added here. Add a gateway host only for that product, and a new route only when the public path is not already `/api/**`.
 
 A playground is optional. Reuse the pattern in `components/iam-playground.tsx`: named scenarios, request, status, JSON body, and a visible Simulation label. Do not call the API from the page.

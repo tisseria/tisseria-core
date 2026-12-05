@@ -112,3 +112,27 @@ Local JWKS, published by the gateway: `http://api.tisseria.com:8888/.well-known/
 The mint key id defaults to `tisseria-internal-1`. The access token lifetime on the mint side defaults to 900 seconds. The private key is not committed. A local gateway loads it from `file:.local-secrets/tisseria-internal-jwt-private.pem`, or from `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`.
 
 Revocation is enforced on the gateway before the internal JWT is minted. The product decoder does not call IAM.
+
+## Open an account
+
+When `tisseria.security.account.gateway-base-url` is set, the library registers `IamAccountClient`. Escalia calls `openAccount` once. The library calls `POST /auth/m2m/token` on that host, keeps `accessToken` until it expires, then calls `POST /provisioning` with `Authorization: Bearer`. The next account reuses the token. The machine secret stays in IAM. The library does not call Cognito and does not log the password or the token.
+
+```yaml
+tisseria:
+  security:
+    account:
+      gateway-base-url: http://escalia.api.tisseria.com:8888
+```
+
+```kotlin
+val opened = accounts.openAccount(
+    OpenAccount(
+        username = "marie@escalia.example",
+        email = "marie@escalia.example",
+        password = password,
+        consumerReference = "signup-marie",
+    ),
+)
+```
+
+`opened.tenantId` is the customer IAM minted. The password is required on the wire and is not shown in the playground.

@@ -124,6 +124,61 @@ paths:
           description: Too many attempts
         '502':
           description: Identity provider error
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: postAuthRefresh
+      summary: Renew the human access token
+      description: |
+        The human client secret stays on IAM.
+        Send the username and the refresh token. The gateway sets productCode from the host.
+        IAM calls Cognito and does not store the refresh token.
+        A new access token does not change the cached access context before validUntil.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+            example:
+              username: alice@tisseria.example
+              refreshToken: example-refresh-token
+      responses:
+        '200':
+          description: New access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+              example:
+                accessToken: example-access-token
+                tokenType: Bearer
+                expiresIn: 3600
+        '401':
+          description: Refresh token rejected
+        '403':
+          description: Unknown product
+        '502':
+          description: Identity provider error
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: postAuthLogout
+      summary: Revoke the authenticated Cognito session
+      description: |
+        Global sign-out for the username carried by the human access token.
+        The product clears its local access-context cache.
+        The access token already issued stays acceptable until it expires.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Cognito session revoked
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: Machine token or unknown client
   /auth/password/forgot:
     post:
       tags: [Authentication]
@@ -359,6 +414,35 @@ components:
           type: string
           nullable: true
           description: SOFTWARE_TOKEN_MFA or SMS_MFA when the challenge is MFA_SELECTION_REQUIRED
+    RefreshTokenRequest:
+      type: object
+      required: [username, refreshToken]
+      properties:
+        username:
+          type: string
+          example: alice@tisseria.example
+        refreshToken:
+          type: string
+          format: password
+        productCode:
+          type: string
+          description: Ignored on the gateway. The host selects the product.
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+    RefreshTokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int32
+        refreshToken:
+          type: string
+          nullable: true
     PasswordForgotRequest:
       type: object
       required: [username]

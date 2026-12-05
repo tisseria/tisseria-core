@@ -1,0 +1,255 @@
+openapi: 3.0.3
+info:
+  title: Tisseria Membership
+  version: 0.1.0
+  description: |
+    Membership of a user in one tenant the caller already knows.
+    Signing up a new customer is POST /provisioning, made by the product server.
+    This API adds, reads, or changes people on that customer.
+  license:
+    name: Proprietary
+servers:
+  - url: http://api.tisseria.com:8888
+    description: Local gateway, product tisseria
+  - url: http://escalia.api.tisseria.com:8888
+    description: Local gateway, product escalia
+tags:
+  - name: Membership
+paths:
+  /tenants/{tenantId}/memberships:
+    get:
+      tags: [Membership]
+      operationId: listTenantMemberships
+      summary: List memberships
+      description: Requires effective permission memberships-read. Any active member who holds it may list. Removed memberships are omitted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200':
+          description: Memberships of the tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipListResponse'
+        '403':
+          description: Missing effective permission, or the caller is not an active member
+    post:
+      tags: [Membership]
+      operationId: createTenantMembership
+      summary: Create a membership
+      description: |
+        Adds a person to a tenant the caller already knows. Requires memberships-create.
+        This is how Marie gives Paul a place on her customer. It does not mint a tenant.
+        An existing non-removed triplet is returned unchanged. A removed triplet is not reopened.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMembershipRequest'
+      responses:
+        '200':
+          description: Created or existing membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '403':
+          description: Missing effective permission
+        '409':
+          description: Unknown role, removed membership, or the opening must be the caller
+  /tenants/{tenantId}/memberships/{userId}:
+    get:
+      tags: [Membership]
+      operationId: getTenantMembership
+      summary: Read one membership
+      description: Requires effective permission memberships-read.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '403':
+          description: Missing effective permission
+        '404':
+          description: Membership was not found
+  /tenants/{tenantId}/memberships/{userId}/suspend:
+    post:
+      tags: [Membership]
+      operationId: suspendTenantMembership
+      summary: Suspend a membership
+      description: Requires effective permission memberships-suspend. The last active principal stays protected.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Suspended membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '403':
+          description: Missing effective permission
+        '409':
+          description: Illegal transition or last active principal protected
+  /tenants/{tenantId}/memberships/{userId}/activate:
+    post:
+      tags: [Membership]
+      operationId: activateTenantMembership
+      summary: Activate a suspended membership
+      description: Requires effective permission memberships-activate.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Active membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '403':
+          description: Missing effective permission
+        '409':
+          description: Membership is not suspended
+  /tenants/{tenantId}/memberships/{userId}/remove:
+    post:
+      tags: [Membership]
+      operationId: removeTenantMembership
+      summary: Remove a membership
+      description: Requires effective permission memberships-remove. The last active principal stays protected.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Removed membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '403':
+          description: Missing effective permission
+        '409':
+          description: Last active principal protected
+  /tenants/{tenantId}/memberships/{userId}/roles:
+    post:
+      tags: [Membership]
+      operationId: replaceTenantMembershipRoles
+      summary: Replace membership roles
+      description: Requires effective permission membership-roles-edit. Every role must already exist for the product.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceMembershipRolesRequest'
+      responses:
+        '200':
+          description: Membership with the new roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '403':
+          description: Missing effective permission
+        '409':
+          description: Unknown role or last active principal protected
+components:
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateMembershipRequest:
+      type: object
+      required: [userId, roles]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    ReplaceMembershipRolesRequest:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    MembershipResponse:
+      type: object
+      required: [membershipId, productId, tenantId, userId, roles, state, origin]
+      properties:
+        membershipId:
+          type: string
+        productId:
+          type: string
+        tenantId:
+          type: string
+        userId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        state:
+          type: string
+          enum: [ACTIVE, SUSPENDED, REMOVED]
+        origin:
+          type: string
+          enum: [ACCOUNT_OPENING, GRANTED]
+    MembershipListResponse:
+      type: object
+      required: [memberships]
+      properties:
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/MembershipResponse'

@@ -112,3 +112,27 @@ JWKS local, publié par la passerelle : `http://api.tisseria.com:8888/.well-know
 L'identifiant de clé à l'émission vaut par défaut `tisseria-internal-1`. La durée de vie du jeton d'accès côté émission vaut par défaut 900 secondes. La clé privée n'est pas versionnée. Une passerelle locale la charge depuis `file:.local-secrets/tisseria-internal-jwt-private.pem`, ou depuis `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`.
 
 La révocation est appliquée sur la passerelle avant l'émission du JWT interne. Le décodeur produit n'appelle pas IAM.
+
+## Ouvrir un compte
+
+Lorsque `tisseria.security.account.gateway-base-url` est défini, la bibliothèque enregistre `IamAccountClient`. Escalia appelle `openAccount` une fois. La bibliothèque appelle `POST /auth/m2m/token` sur cet hôte, garde `accessToken` jusqu'à expiration, puis appelle `POST /provisioning` avec `Authorization: Bearer`. Le compte suivant réutilise le jeton. Le secret machine reste dans IAM. La bibliothèque n'appelle pas Cognito et n'écrit ni le mot de passe ni le jeton dans les logs.
+
+```yaml
+tisseria:
+  security:
+    account:
+      gateway-base-url: http://escalia.api.tisseria.com:8888
+```
+
+```kotlin
+val opened = accounts.openAccount(
+    OpenAccount(
+        username = "marie@escalia.example",
+        email = "marie@escalia.example",
+        password = password,
+        consumerReference = "signup-marie",
+    ),
+)
+```
+
+`opened.tenantId` est le client inventé par IAM. Le mot de passe est exigé sur le fil et n'apparaît pas dans le playground.

@@ -1,0 +1,95 @@
+openapi: 3.0.3
+info:
+  title: Tisseria account provisioning
+  version: 0.1.0
+  description: |
+    Opens a customer. The product server calls this with a machine access token
+    and the scope tisseria-iam/provisioning. The caller does not send a tenantId.
+    IAM creates the human identity, mints the tenant, and opens the OWNER membership.
+    The same consumerReference returns the same userId and tenantId.
+    The subscription is not part of this operation.
+  license:
+    name: Proprietary
+servers:
+  - url: http://api.tisseria.com:8888
+    description: Local gateway, product tisseria
+  - url: http://escalia.api.tisseria.com:8888
+    description: Local gateway, product escalia
+tags:
+  - name: AccountProvisioning
+paths:
+  /provisioning:
+    post:
+      tags: [AccountProvisioning]
+      operationId: provisionAccount
+      summary: Open a customer account
+      description: |
+        Machine token only. The product comes from the machine client.
+        Marie's sign-up on Escalia ends in this call. The response carries the tenantId
+        Escalia stores and later sends on /tenants/{tenantId}/memberships when she adds Paul.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProvisionAccountRequest'
+      responses:
+        '200':
+          description: Opened or existing account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvisionedAccountResponse'
+        '400':
+          description: Missing username, email, password, or consumerReference
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Human token, unknown machine client, or missing scope
+        '409':
+          description: The product has no principal role
+        '502':
+          description: Identity provider rejected the account
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ProvisionAccountRequest:
+      type: object
+      required: [username, email, password, consumerReference]
+      properties:
+        username:
+          type: string
+          example: marie@escalia.example
+        email:
+          type: string
+          example: marie@escalia.example
+        password:
+          type: string
+        consumerReference:
+          type: string
+          example: signup-marie
+    ProvisionedAccountResponse:
+      type: object
+      required: [userId, tenantId, membershipId, role, origin]
+      properties:
+        userId:
+          type: string
+          example: usr-marie
+        tenantId:
+          type: string
+          example: tnt-marie
+        membershipId:
+          type: string
+          example: mbr-marie
+        role:
+          type: string
+          example: OWNER
+        origin:
+          type: string
+          enum: [ACCOUNT_OPENING]

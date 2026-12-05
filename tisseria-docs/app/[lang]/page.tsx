@@ -16,6 +16,11 @@ const copy = {
         text: 'Public sign-in and access, then how a backend trusts the gateway token.',
       },
       {
+        href: '/docs/job',
+        name: 'Job',
+        text: 'A scheduler per configuration line. It sends an outbox payload to the topic written on that line.',
+      },
+      {
         href: '/docs/catalog',
         name: 'Catalog',
         text: 'The ACL published for the product selected by the host.',
@@ -37,6 +42,11 @@ const copy = {
         href: '/docs/iam',
         name: 'IAM',
         text: 'Connexion et accès publics, puis la façon dont un backend fait confiance au jeton de la passerelle.',
+      },
+      {
+        href: '/docs/job',
+        name: 'Job',
+        text: 'Un scheduler par ligne de configuration. Il envoie le payload d’une outbox sur le topic écrit dans cette ligne.',
       },
       {
         href: '/docs/catalog',

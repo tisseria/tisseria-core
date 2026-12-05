@@ -60,6 +60,26 @@ const scenarios: Scenario[] = [
     status: 429,
     response: { title: 'Too many attempts' },
   },
+  {
+    id: 'refresh',
+    label: 'Refresh',
+    method: 'POST',
+    path: '/auth/refresh',
+    status: 200,
+    response: {
+      accessToken: 'example-access-token',
+      tokenType: 'Bearer',
+      expiresIn: 3600,
+    },
+  },
+  {
+    id: 'logout',
+    label: 'Logout',
+    method: 'POST',
+    path: '/auth/logout',
+    status: 204,
+    response: {},
+  },
 ];
 
 export function AuthPlayground() {

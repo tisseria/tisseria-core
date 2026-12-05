@@ -17,6 +17,12 @@ The response is `200`. `status: AUTHENTICATED` means `accessToken` is present. `
 
 The gateway issues the internal JWT later, when that same access token is presented on `/api/**`. The registered client for the host must be a human client. The internal claim `caller_type` is then `H2M`. A token for one product is refused on the other host.
 
+When the access token is near expiry, `POST /auth/refresh` on the same host. The body is the username and the refresh token. Do not send the client secret. IAM calls Cognito and does not keep the refresh token. The response is a new `accessToken`. The product keeps its access context until `validUntil`: a new token does not change the rights.
+
+Switching tenant does not mint a token. Call `GET /access/context/me/{tenantId}` with the same human bearer. The response contains only that tenant. A missing membership is `403`.
+
+`POST /auth/logout` with the human bearer revokes the Cognito session. The product then drops its local access context. The access token already signed stays acceptable until `exp`. A membership change publishes `AccessContextInvalidated` so the product drops the cache before `validUntil`. See [Access invalidation](/docs/iam/backend/invalidation).
+
 ## Machine to machine
 
 A machine caller obtains this token with `POST /auth/m2m/token` on the product host. Send an empty JSON object. Do not send the client secret. IAM uses the machine client configured for the product selected by the host. `403` means the product is unknown or that client is not configured.

@@ -1,0 +1,31 @@
+---
+title: Configuration
+description: The local configuration of tisseria-job.
+---
+
+`tisseria-job` is not part of IAM. It does not know an event. One line of configuration is one scheduler. The line names the database, the collection, the `eventType`, the product, and the Kafka topic. The scheduler copies that topic. It sends `payload` unchanged.
+
+The only profile for now is local. Without a profile, no scheduler starts.
+
+```yaml
+# mvn spring-boot:run -Dspring-boot.run.profiles=local
+tisseria:
+  job:
+    kafka:
+      bootstrap-servers: localhost:9092
+    relays:
+      # Every minute, at second 0.
+      # A pass still running skips the next tick.
+      - name: access-invalidation-escalia
+        uri: mongodb://localhost:27017
+        database: tisseria-iam
+        collection: outbox
+        eventType: AccessContextInvalidated
+        productId: escalia
+        topic: tisseria.local.iam.escalia.events
+        cron: "0 * * * * *"
+        # Removes a row 7 days after publishedAt. A row without a date stays.
+        ttl: 7d
+```
+
+`access-invalidation-escalia` is the first line, not a special case in the code. A later line, for another collection and another topic, is another scheduler. The [playground](/docs/job/playground) walks that line: a pending row leaves, another product stays, a missing acknowledgement leaves the date empty, and a tick during a running pass does nothing.

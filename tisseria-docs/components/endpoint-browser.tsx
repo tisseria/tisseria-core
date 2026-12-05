@@ -20,11 +20,15 @@ type ContractGroup = {
 const publicGroups: ContractGroup[] = [
   { id: 'identity', label: 'Identity', spec: '/openapi/identity.yaml' },
   { id: 'access', label: 'Effective access', spec: '/openapi/access.yaml' },
+  { id: 'membership', label: 'Membership', spec: '/openapi/membership.yaml' },
+  { id: 'provisioning', label: 'Provisioning', spec: '/openapi/provisioning.yaml' },
 ];
 
 const publicGroupsFr: ContractGroup[] = [
   { id: 'identity', label: 'Identité', spec: '/openapi/identity.yaml' },
   { id: 'access', label: 'Accès effectif', spec: '/openapi/access.yaml' },
+  { id: 'membership', label: 'Membership', spec: '/openapi/membership.yaml' },
+  { id: 'provisioning', label: 'Provisionnement', spec: '/openapi/provisioning.yaml' },
 ];
 
 const methods = ['get', 'post', 'put', 'patch', 'delete'];

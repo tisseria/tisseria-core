@@ -1,0 +1,31 @@
+---
+title: Invalidation d'accès
+description: Comment un produit jette un contexte d'accès en cache après un changement de membership.
+---
+
+<BackendTabs current="invalidation" />
+
+IAM écrit `AccessContextInvalidated` lorsqu'un membership est suspendu, réactivé, retiré, ou lorsque ses rôles changent. L'événement dit que le contexte d'accès en cache est périmé. Il ne porte ni les nouveaux rôles ni le nouveau contexte.
+
+La ligne de membership et la ligne d'outbox sont validées ensemble, dans la collection `outbox`. IAM n'envoie pas le message. `tisseria-job` tourne seul. Son scheduler lit les lignes de type `AccessContextInvalidated` pour `escalia` dont `publishedAt` est vide, envoie `payload` tel quel, puis écrit `publishedAt` en date après l'acquittement du broker. Le passage suivant saute cette ligne. Si le broker n'acquitte pas, `publishedAt` reste vide et la ligne repart. Un passage encore en cours laisse passer le tick suivant. Le produit ne rappelle pas l'outbox. Kafka garde le message jusqu'à l'offset du produit. Un `invalidationId` répété est le même avis. Une ligne déjà publiée disparaît au bout de sept jours. Une ligne sans date reste.
+
+Le job local nomme le topic `tisseria.local.iam.escalia.events`. Le scheduler est un service à part, [Job](/fr/docs/job).
+
+```json
+{
+  "eventType": "AccessContextInvalidated",
+  "invalidationId": "inv-example",
+  "productId": "escalia",
+  "tenantId": "tenant-north",
+  "userId": "user-paul",
+  "occurredAt": "2026-12-04T15:00:00Z",
+  "reason": "MEMBERSHIP_SUSPENDED",
+  "contractVersion": 1
+}
+```
+
+`reason` vaut `MEMBERSHIP_SUSPENDED`, `MEMBERSHIP_ACTIVATED`, `MEMBERSHIP_REMOVED` ou `MEMBERSHIP_ROLES_CHANGED`. `userId` est la personne dont le contexte a changé.
+
+À la réception, jetez le contexte d'accès en cache pour ce produit, ce tenant et cet utilisateur. Appelez ensuite `GET /access/context/me/{tenantId}` avec le bearer humain. Rien sur cette page n'appelle la passerelle, IAM ou le broker.
+
+<InvalidationPlayground />

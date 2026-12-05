@@ -833,3 +833,124 @@ html:lang(fr) .redoc-frame::before {
   line-height: 1.5;
   color: var(--color-fd-muted-foreground);
 }
+
+.cast {
+  margin: 1rem 0 0.25rem;
+}
+
+.cast-chapter {
+  margin: 0 0 0.7rem;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-fd-muted-foreground);
+}
+
+.cast-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.cast-card {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  min-height: 6.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 1rem;
+  background: color-mix(in hsl, var(--color-fd-card) 80%, transparent);
+}
+
+.cast-card[data-absent='true'] {
+  opacity: 0.42;
+}
+
+.cast-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 999px;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #2a241f;
+}
+
+.cast-card[data-who='marie'] .cast-face {
+  background: #f0c7b0;
+}
+
+.cast-card[data-who='paul'] .cast-face {
+  background: #c9d7ea;
+}
+
+.cast-card strong {
+  display: block;
+  font-family: var(--font-sans), sans-serif;
+}
+
+.cast-card p {
+  margin: 0.2rem 0 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .cast-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.reg-timeline {
+  counter-reset: reg-step;
+  list-style: none;
+  margin: 1.75rem 0 0;
+  padding: 0;
+}
+
+.reg-timeline > li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 2rem 3.4rem;
+  border-left: 1px solid var(--color-fd-border);
+}
+
+.reg-timeline > li:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.reg-timeline > li::before {
+  counter-increment: reg-step;
+  content: counter(reg-step);
+  position: absolute;
+  left: -0.85rem;
+  top: 0.15rem;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: var(--color-fd-primary);
+  color: var(--color-fd-primary-foreground);
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.reg-timeline h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1.35rem;
+}
+
+.reg-timeline p,
+.reg-timeline ul,
+.reg-timeline pre {
+  margin-top: 0.55rem;
+}
