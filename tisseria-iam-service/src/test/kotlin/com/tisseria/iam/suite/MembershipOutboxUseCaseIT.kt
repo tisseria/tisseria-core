@@ -9,7 +9,10 @@ import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
 import com.tisseria.iam.domain.model.ProductIdentityMapping
 import com.tisseria.iam.domain.model.ProductPermissionCatalog
+import com.tisseria.iam.domain.model.ProductRole
+import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
+import com.tisseria.iam.domain.spi.RoleRepositorySpi
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryAccessInvalidationOutbox
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryPermissionCatalogStore
@@ -48,6 +51,9 @@ class MembershipOutboxCompanions {
   fun inMemoryMembershipStore(): InMemoryMembershipStore = InMemoryMembershipStore()
 
   @Bean
+  fun inMemoryRolePermissionStore(): InMemoryRolePermissionStore = InMemoryRolePermissionStore()
+
+  @Bean
   fun inMemoryAccessInvalidationOutbox(): InMemoryAccessInvalidationOutbox = InMemoryAccessInvalidationOutbox()
 }
 
@@ -56,7 +62,7 @@ class MembershipOutboxCompanions {
 class MembershipOutboxUseCaseIT(
   @Autowired private val mockMvc: MockMvc,
   @Autowired private val identities: InMemoryProductIdentityMappingStore,
-  @Autowired private val roles: InMemoryRolePermissionStore,
+  @Autowired private val roles: RoleRepositorySpi,
   @Autowired private val catalogs: InMemoryPermissionCatalogStore,
   @Autowired private val memberships: MongoMembershipRepository,
   @Autowired private val outbox: MongoAccessInvalidationOutbox,
@@ -132,7 +138,17 @@ class MembershipOutboxUseCaseIT(
   private fun seed() {
     identities.register(ProductIdentityMapping("escalia", "sub-ada", "user-ada"))
     identities.register(ProductIdentityMapping("escalia", "sub-ben", "user-ben"))
-    roles.put("escalia", "OWNER", MembershipPermissions.ALL, principal = true)
+    roles.save(
+      ProductRole(
+        productId = "escalia",
+        code = "OWNER",
+        name = "OWNER",
+        description = "",
+        permissions = MembershipPermissions.ALL.map { RolePermission(code = it) },
+        catalogVersion = "",
+        principal = true,
+      ),
+    )
     catalogs.put(ProductPermissionCatalog("escalia", emptyMap()))
   }
 

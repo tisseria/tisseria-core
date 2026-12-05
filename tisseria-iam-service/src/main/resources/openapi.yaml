@@ -23,6 +23,8 @@ tags:
     description: Membership of a user in one tenant of the product carried by the human access token
   - name: AccountProvisioning
     description: Machine opening of a customer account. Mints the tenant. Does not grant a business permission.
+  - name: ProductRoles
+    description: Product roles. The tenant in the path is who may govern them. The role itself belongs to the product.
 paths:
   /api/v1/auth/login:
     post:
@@ -680,6 +682,114 @@ paths:
           description: Membership was not found
         '409':
           description: Unknown role or last active owner protected
+  /api/v1/tenants/{tenantId}/roles:
+    get:
+      tags: [ProductRoles]
+      operationId: listProductRoles
+      summary: List the roles of the product
+      description: |
+        Requires roles-read. Returns the roles of the product carried by the token.
+        The tenant is the caller's authority, not the owner of the role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200':
+          description: Roles of the product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductRoleListResponse'
+        '403':
+          description: Missing effective permission
+    post:
+      tags: [ProductRoles]
+      operationId: createProductRole
+      summary: Create a product role
+      description: |
+        Requires roles-create. Each permission must exist in the current catalog.
+        The commercial feature is copied onto the role. A later catalog does not rewrite it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRoleRequest'
+      responses:
+        '200':
+          description: Created role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductRoleResponse'
+        '403':
+          description: Missing effective permission
+        '409':
+          description: Unknown permission, or the code or the name already exists in the product
+        '503':
+          description: The current catalog cannot be read
+  /api/v1/tenants/{tenantId}/roles/{roleCode}:
+    get:
+      tags: [ProductRoles]
+      operationId: getProductRole
+      summary: Read one product role
+      description: Requires roles-read. Returns the permissions copied onto the role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/RoleCode'
+      responses:
+        '200':
+          description: Role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductRoleResponse'
+        '403':
+          description: Missing effective permission
+        '404':
+          description: Role was not found
+    put:
+      tags: [ProductRoles]
+      operationId: replaceProductRole
+      summary: Replace a product role
+      description: |
+        Requires roles-edit. Permissions are validated against the current catalog and copied again.
+        Every active membership of the product that still holds this role is invalidated.
+        The membership keeps the same role code. The payload does not carry the new permissions.
+        The reason is ROLE_DEFINITION_CHANGED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/RoleCode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceProductRoleRequest'
+      responses:
+        '200':
+          description: Updated role
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductRoleResponse'
+        '403':
+          description: Missing effective permission
+        '404':
+          description: Role was not found
+        '409':
+          description: Unknown permission, or the name already exists in the product
+        '503':
+          description: The current catalog cannot be read
 components:
   parameters:
     TenantId:
@@ -696,6 +806,14 @@ components:
       schema:
         type: string
         minLength: 1
+    RoleCode:
+      name: roleCode
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        example: MANAGER
   securitySchemes:
     bearerAuth:
       type: http
@@ -1097,3 +1215,88 @@ components:
         origin:
           type: string
           enum: [ACCOUNT_OPENING]
+    CreateProductRoleRequest:
+      type: object
+      required: [code, name, permissions]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          example: MANAGER
+        name:
+          type: string
+          minLength: 1
+          example: Manager
+        description:
+          type: string
+          example: Runs the customer without ownership
+        permissions:
+          type: array
+          items:
+            type: string
+          example: [leases-read, reports-export]
+    ReplaceProductRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    ProductRoleResponse:
+      type: object
+      required: [code, name, description, catalogVersion, permissionCount, permissions]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        catalogVersion:
+          type: string
+          description: Catalog version read when the permissions were last copied
+        permissionCount:
+          type: integer
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RolePermissionResponse'
+    RolePermissionResponse:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        commercialFeature:
+          type: string
+          nullable: true
+          description: Feature code copied from the catalog, or absent when the permission is not commercial
+    ProductRoleListResponse:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductRoleSummary'
+    ProductRoleSummary:
+      type: object
+      required: [code, name, description, permissionCount, state]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        permissionCount:
+          type: integer
+        state:
+          type: string
+          enum: [ACTIVE]

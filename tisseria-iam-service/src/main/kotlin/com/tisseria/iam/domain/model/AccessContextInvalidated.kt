@@ -27,5 +27,6 @@ data class AccessContextInvalidated(
     const val MEMBERSHIP_ACTIVATED: String = "MEMBERSHIP_ACTIVATED"
     const val MEMBERSHIP_REMOVED: String = "MEMBERSHIP_REMOVED"
     const val MEMBERSHIP_ROLES_CHANGED: String = "MEMBERSHIP_ROLES_CHANGED"
+    const val ROLE_DEFINITION_CHANGED: String = "ROLE_DEFINITION_CHANGED"
   }
 }

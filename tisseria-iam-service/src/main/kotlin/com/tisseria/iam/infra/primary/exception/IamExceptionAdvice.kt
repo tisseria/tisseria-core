@@ -40,15 +40,20 @@ class IamExceptionAdvice {
             -> HttpStatus.BAD_REQUEST
             IamErrorCode.IDENTITY_NOT_FOUND,
             IamErrorCode.MEMBERSHIP_NOT_FOUND,
+            IamErrorCode.ROLE_NOT_FOUND,
             -> HttpStatus.NOT_FOUND
             IamErrorCode.MEMBERSHIP_CONFLICT,
             IamErrorCode.LAST_OWNER_PROTECTED,
             IamErrorCode.UNKNOWN_ROLE,
+            IamErrorCode.UNKNOWN_PERMISSION,
+            IamErrorCode.ROLE_CONFLICT,
             -> HttpStatus.CONFLICT
             IamErrorCode.CHALLENGE_INVALID_OR_EXPIRED -> HttpStatus.GONE
             IamErrorCode.TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS
             IamErrorCode.IDENTITY_PROVIDER_ERROR -> HttpStatus.BAD_GATEWAY
-            IamErrorCode.ACCESS_CONTEXT_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE
+            IamErrorCode.ACCESS_CONTEXT_UNAVAILABLE,
+            IamErrorCode.CATALOG_UNAVAILABLE,
+            -> HttpStatus.SERVICE_UNAVAILABLE
             IamErrorCode.UNKNOWN_PRODUCT,
             IamErrorCode.AUTH_CHALLENGE_REQUIRED,
             IamErrorCode.AUTH_FLOW_NOT_ENABLED,

@@ -5,12 +5,15 @@ import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
 import com.tisseria.iam.domain.model.ProductPermissionCatalog
+import com.tisseria.iam.domain.model.ProductRole
+import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.model.TenantEntitlement
 import com.tisseria.iam.domain.spi.EntitlementResolverSpi
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import com.tisseria.iam.domain.spi.PermissionCatalogSpi
 import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
 import com.tisseria.iam.domain.spi.RolePermissionResolverSpi
+import com.tisseria.iam.domain.spi.RoleRepositorySpi
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import org.springframework.stereotype.Component
@@ -37,6 +40,12 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
     return entries.values
       .map { it.membership }
       .filter { it.productId == product && it.tenantId == tenant }
+  }
+
+  override fun listByProduct(productId: String): List<Membership> {
+    if (unavailable) throw IllegalStateException("Membership store unavailable")
+    val product = productId.trim().lowercase()
+    return entries.values.map { it.membership }.filter { it.productId == product }
   }
 
   override fun save(membership: Membership) {
@@ -107,38 +116,56 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
   private data class Key(val productId: String, val tenantId: String, val userId: String)
 }
 
-@Component
-class InMemoryRolePermissionStore : RolePermissionResolverSpi, ProductRoleCatalogSpi {
-  private val roleGrants = ConcurrentHashMap<Key, Set<String>>()
-  private val principalByProduct = ConcurrentHashMap<String, String>()
+class InMemoryRolePermissionStore : RoleRepositorySpi {
+  private val roles = ConcurrentHashMap<Key, ProductRole>()
   @Volatile var unavailable: Boolean = false
 
-  override fun resolvePermissions(productId: String, roles: Set<String>): Set<String> {
+  override fun resolvePermissions(productId: String, roles: Set<String>): Set<String> =
+    resolveGrants(productId, roles).mapTo(linkedSetOf()) { it.code }
+
+  override fun resolveGrants(productId: String, roles: Set<String>): List<RolePermission> {
     if (unavailable) throw IllegalStateException("Role permission store unavailable")
-    val normalizedProduct = productId.trim().lowercase()
-    return roles.flatMapTo(linkedSetOf()) { role ->
-      roleGrants[Key(normalizedProduct, role.trim())].orEmpty()
-    }
+    val product = productId.trim().lowercase()
+    return roles.flatMap { role -> this.roles[Key(product, role.trim())]?.permissions.orEmpty() }
   }
 
   override fun knowsRole(productId: String, role: String): Boolean =
-    roleGrants.containsKey(Key(productId.trim().lowercase(), role.trim()))
+    roles.containsKey(Key(productId.trim().lowercase(), role.trim()))
 
-  override fun principalRole(productId: String): String? =
-    principalByProduct[productId.trim().lowercase()]
+  override fun principalRole(productId: String): String? {
+    val product = productId.trim().lowercase()
+    return roles.values.firstOrNull { it.productId == product && it.principal }?.code
+  }
+
+  override fun find(productId: String, code: String): ProductRole? =
+    roles[Key(productId.trim().lowercase(), code.trim())]
+
+  override fun list(productId: String): List<ProductRole> {
+    val product = productId.trim().lowercase()
+    return roles.values.filter { it.productId == product }.sortedBy { it.code }
+  }
+
+  override fun save(role: ProductRole) {
+    val normalized = role.normalized()
+    roles[Key(normalized.productId, normalized.code)] = normalized
+  }
 
   fun put(productId: String, role: String, permissions: Set<String>, principal: Boolean = false) {
-    val product = productId.trim().lowercase()
-    val normalizedRole = role.trim()
-    roleGrants[Key(product, normalizedRole)] = permissions.toSet()
-    if (principal) {
-      principalByProduct[product] = normalizedRole
-    }
+    save(
+      ProductRole(
+        productId = productId,
+        code = role,
+        name = role.trim(),
+        description = "",
+        permissions = permissions.map { RolePermission(code = it) },
+        catalogVersion = "",
+        principal = principal,
+      ),
+    )
   }
 
   fun clear() {
-    roleGrants.clear()
-    principalByProduct.clear()
+    roles.clear()
     unavailable = false
   }
 

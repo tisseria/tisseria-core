@@ -4,6 +4,11 @@ import com.tisseria.iam.domain.api.ResolveEffectiveAccessApi
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.AccessContext
+import com.tisseria.iam.domain.model.EntitlementKind
+import com.tisseria.iam.domain.model.EntitlementRequirement
+import com.tisseria.iam.domain.model.PermissionCommercialRule
+import com.tisseria.iam.domain.model.ProductPermissionCatalog
+import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.service.EffectiveAccessCalculator
 import com.tisseria.iam.domain.spi.EntitlementResolverSpi
@@ -149,16 +154,13 @@ class ResolveEffectiveAccessService(
       throw accessDenied("Caller, product or membership not authorized")
     }
 
-    val productCatalog =
-      failClosed("permission_catalog") {
-        catalog.findCatalog(productId)
-      } ?: throw unavailable("Permission catalog unavailable for product $productId")
-
-    val grantedPermissions =
+    val grants =
       failClosed("role_permissions") {
-        if (membership.roles.isEmpty()) emptySet()
-        else rolePermissions.resolvePermissions(productId, membership.roles)
+        if (membership.roles.isEmpty()) emptyList()
+        else rolePermissions.resolveGrants(productId, membership.roles)
       }
+    val grantedPermissions = grants.map { it.code }.toSet()
+    val productCatalog = catalogFor(productId, grants)
 
     val tenantEntitlements =
       failClosed("entitlements") {
@@ -175,6 +177,41 @@ class ResolveEffectiveAccessService(
       upperBound = upperBound,
     )
   }
+
+  private fun catalogFor(productId: String, grants: List<RolePermission>): ProductPermissionCatalog {
+    if (grants.isNotEmpty() && grants.all { it.copiedFromCatalog }) {
+      return ProductPermissionCatalog(productId, commercialRules(grants))
+    }
+    val stored =
+      failClosed("permission_catalog") {
+        catalog.findCatalog(productId)
+      } ?: throw unavailable("Permission catalog unavailable for product $productId")
+    if (grants.none { it.copiedFromCatalog }) {
+      return stored
+    }
+    val rules = stored.rulesByPermission.toMutableMap()
+    grants.filter { it.copiedFromCatalog }.forEach { grant ->
+      val feature = grant.commercialFeature
+      if (feature == null) {
+        rules.remove(grant.code)
+      } else {
+        rules[grant.code] = commercialRule(grant.code, feature)
+      }
+    }
+    return stored.copy(rulesByPermission = rules)
+  }
+
+  private fun commercialRules(grants: List<RolePermission>): Map<String, PermissionCommercialRule> =
+    grants.mapNotNull { grant ->
+      val feature = grant.commercialFeature ?: return@mapNotNull null
+      grant.code to commercialRule(grant.code, feature)
+    }.toMap()
+
+  private fun commercialRule(permission: String, feature: String): PermissionCommercialRule =
+    PermissionCommercialRule(
+      permission = permission,
+      requiredEntitlements = setOf(EntitlementRequirement(feature, EntitlementKind.OPTION)),
+    )
 
   private fun requireNonBlankTenant(tenantId: String): String =
     tenantId.trim().takeIf { it.isNotEmpty() }

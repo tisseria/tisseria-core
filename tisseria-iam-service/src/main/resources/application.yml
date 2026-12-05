@@ -43,3 +43,5 @@ tisseria:
     mongodb:
       uri: ${TISSERIA_IAM_MONGODB_URI:}
       database: ${TISSERIA_IAM_MONGODB_DATABASE:tisseria-iam}
+    catalog:
+      base-url: ${TISSERIA_IAM_CATALOG_BASE_URL:}

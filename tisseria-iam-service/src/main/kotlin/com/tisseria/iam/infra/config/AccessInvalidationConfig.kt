@@ -4,12 +4,17 @@ import com.mongodb.client.MongoClient
 import com.mongodb.client.MongoClients
 import com.tisseria.iam.domain.spi.InvalidationIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
+import com.tisseria.iam.infra.secondary.catalog.HttpCatalogSnapshot
 import com.tisseria.iam.infra.secondary.inmemory.DirectMembershipUnitOfWork
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryAccessInvalidationOutbox
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryCatalogSnapshotStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
 import com.tisseria.iam.infra.secondary.mongo.MongoAccessInvalidationOutbox
 import com.tisseria.iam.infra.secondary.mongo.MongoMembershipRepository
 import com.tisseria.iam.infra.secondary.mongo.MongoMembershipUnitOfWork
+import com.tisseria.iam.infra.secondary.mongo.MongoProductRoleRepository
+import tools.jackson.databind.ObjectMapper
 import java.util.UUID
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
@@ -23,6 +28,21 @@ class AccessInvalidationConfig {
   @Bean
   fun invalidationIdGenerator(): InvalidationIdGeneratorSpi =
     InvalidationIdGeneratorSpi { "inv-${UUID.randomUUID()}" }
+
+  @Bean
+  fun inMemoryCatalogSnapshotStore(): InMemoryCatalogSnapshotStore = InMemoryCatalogSnapshotStore()
+
+  @Bean
+  @Primary
+  @ConditionalOnExpression("'\${tisseria.iam.catalog.base-url:}' != ''")
+  fun httpCatalogSnapshot(
+    objectMapper: ObjectMapper,
+    @Value("\${tisseria.iam.catalog.base-url}") baseUrl: String,
+  ): HttpCatalogSnapshot = HttpCatalogSnapshot(baseUrl, objectMapper)
+
+  @Bean
+  @ConditionalOnExpression("'\${tisseria.iam.mongodb.uri:}' == ''")
+  fun inMemoryRolePermissionStore(): InMemoryRolePermissionStore = InMemoryRolePermissionStore()
 
   @Bean
   @ConditionalOnExpression("'\${tisseria.iam.mongodb.uri:}' == ''")
@@ -60,4 +80,12 @@ class AccessInvalidationConfig {
   @Primary
   @ConditionalOnExpression("'\${tisseria.iam.mongodb.uri:}' != ''")
   fun mongoMembershipUnitOfWork(client: MongoClient): MembershipUnitOfWorkSpi = MongoMembershipUnitOfWork(client)
+
+  @Bean
+  @Primary
+  @ConditionalOnExpression("'\${tisseria.iam.mongodb.uri:}' != ''")
+  fun mongoProductRoleRepository(
+    client: MongoClient,
+    @Value("\${tisseria.iam.mongodb.database:tisseria-iam}") database: String,
+  ): MongoProductRoleRepository = MongoProductRoleRepository(client, database)
 }

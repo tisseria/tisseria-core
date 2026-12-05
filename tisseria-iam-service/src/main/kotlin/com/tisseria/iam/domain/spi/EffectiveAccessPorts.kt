@@ -2,6 +2,7 @@ package com.tisseria.iam.domain.spi
 
 import com.tisseria.iam.domain.model.ActiveMembership
 import com.tisseria.iam.domain.model.ProductPermissionCatalog
+import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.model.TenantEntitlement
 import java.time.Instant
 
@@ -11,6 +12,8 @@ interface MembershipResolverSpi {
 
 interface RolePermissionResolverSpi {
   fun resolvePermissions(productId: String, roles: Set<String>): Set<String>
+
+  fun resolveGrants(productId: String, roles: Set<String>): List<RolePermission>
 }
 
 interface PermissionCatalogSpi {

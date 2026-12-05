@@ -7,5 +7,7 @@ interface MembershipRepositorySpi : MembershipResolverSpi {
 
   fun listByTenant(productId: String, tenantId: String): List<Membership>
 
+  fun listByProduct(productId: String): List<Membership>
+
   fun save(membership: Membership)
 }

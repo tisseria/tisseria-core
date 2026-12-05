@@ -59,6 +59,8 @@ class IamSecurityConfig {
                       "/api/v1/access/context/users/*/*",
                       "/api/v1/tenants/*/memberships",
                       "/api/v1/tenants/*/memberships/**",
+                      "/api/v1/tenants/*/roles",
+                      "/api/v1/tenants/*/roles/**",
                       "/api/v1/provisioning",
                       "/internal/v1/clients",
                       "/internal/v1/identities/resolve",

@@ -40,6 +40,11 @@ class MongoMembershipRepository(
     return readMany(query).map { toMembership(it) }
   }
 
+  override fun listByProduct(productId: String): List<Membership> {
+    val product = productId.trim().lowercase()
+    return readMany(Filters.eq("productId", product)).map { toMembership(it) }
+  }
+
   override fun save(membership: Membership) {
     val normalized = membership.normalized()
     val document =
