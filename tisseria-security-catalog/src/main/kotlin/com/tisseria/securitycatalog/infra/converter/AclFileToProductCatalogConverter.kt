@@ -40,8 +40,8 @@ class AclFileToProductCatalogConverter {
     private fun inferAction(code: String): String? = when {
         code.endsWith("-read") || code.endsWith("-view") || code.endsWith("-list") -> "READ"
         code.endsWith("-create") -> "WRITE"
-        code.endsWith("-edit") -> "WRITE"
-        code.endsWith("-delete") -> "DELETE"
+        code.endsWith("-edit") || code.endsWith("-suspend") || code.endsWith("-activate") -> "WRITE"
+        code.endsWith("-delete") || code.endsWith("-remove") -> "DELETE"
         code.endsWith("-execute") -> "EXECUTE"
         code.endsWith("-export") -> "EXPORT"
         code.endsWith("-manage") -> "ADMIN"

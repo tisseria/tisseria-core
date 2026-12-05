@@ -15,7 +15,7 @@ object CatalogFixtures {
     private val escaliaProductShell = ProductCatalog(
         productCode = "escalia",
         displayName = "Escalia",
-        catalogVersion = "1.0.0",
+        catalogVersion = "1.0.1",
         schemaVersion = "1.0",
         permissions = emptyList(),
     )
@@ -61,7 +61,23 @@ object CatalogFixtures {
         commercialFeature = "REPORTING",
     )
 
+    private val membershipAdmin = PermissionEntry(
+        module = "administration",
+        moduleKey = "administration",
+        subModule = "Memberships",
+        subModuleKey = "administration::memberships",
+        code = "memberships-read",
+        label = "Memberships read",
+        action = "READ",
+    )
+
     private fun escaliaPermissionEntries(): List<PermissionEntry> = listOf(
+        membershipAdmin,
+        membershipAdmin.copy(code = "memberships-create", label = "Memberships create", action = "WRITE"),
+        membershipAdmin.copy(code = "memberships-suspend", label = "Memberships suspend", action = "WRITE"),
+        membershipAdmin.copy(code = "memberships-activate", label = "Memberships activate", action = "WRITE"),
+        membershipAdmin.copy(code = "memberships-remove", label = "Memberships remove", action = "DELETE"),
+        membershipAdmin.copy(code = "membership-roles-edit", label = "Membership roles edit", action = "WRITE"),
         immobilierBauxLeaseRead,
         immobilierBauxLeaseRead.copy(
             code = "leases-create",
