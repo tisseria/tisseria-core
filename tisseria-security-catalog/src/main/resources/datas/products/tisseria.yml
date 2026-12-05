@@ -1,6 +1,6 @@
 productCode: tisseria
 displayName: Tisseria Platform
-catalogVersion: "1.0.1"
+catalogVersion: "1.0.2"
 schemaVersion: "1.0"
 modules:
   - module: administration
@@ -18,3 +18,9 @@ modules:
           - memberships-activate
           - memberships-remove
           - membership-roles-edit
+      - id: administration::roles
+        name: Roles
+        permissions:
+          - roles-read
+          - roles-create
+          - roles-edit

@@ -15,7 +15,7 @@ object CatalogFixtures {
     private val escaliaProductShell = ProductCatalog(
         productCode = "escalia",
         displayName = "Escalia",
-        catalogVersion = "1.0.1",
+        catalogVersion = "1.0.2",
         schemaVersion = "1.0",
         permissions = emptyList(),
     )
@@ -78,6 +78,27 @@ object CatalogFixtures {
         membershipAdmin.copy(code = "memberships-activate", label = "Memberships activate", action = "WRITE"),
         membershipAdmin.copy(code = "memberships-remove", label = "Memberships remove", action = "DELETE"),
         membershipAdmin.copy(code = "membership-roles-edit", label = "Membership roles edit", action = "WRITE"),
+        membershipAdmin.copy(
+            code = "roles-read",
+            subModule = "Roles",
+            subModuleKey = "administration::roles",
+            label = "Roles read",
+            action = "READ",
+        ),
+        membershipAdmin.copy(
+            code = "roles-create",
+            subModule = "Roles",
+            subModuleKey = "administration::roles",
+            label = "Roles create",
+            action = "WRITE",
+        ),
+        membershipAdmin.copy(
+            code = "roles-edit",
+            subModule = "Roles",
+            subModuleKey = "administration::roles",
+            label = "Roles edit",
+            action = "WRITE",
+        ),
         immobilierBauxLeaseRead,
         immobilierBauxLeaseRead.copy(
             code = "leases-create",
