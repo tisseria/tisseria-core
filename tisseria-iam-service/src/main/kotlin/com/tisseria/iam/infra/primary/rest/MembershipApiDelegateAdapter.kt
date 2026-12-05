@@ -1,0 +1,92 @@
+package com.tisseria.iam.infra.primary.rest
+
+import com.tisseria.iam.domain.api.MembershipApi
+import com.tisseria.iam.generated.api.MembershipApiDelegate
+import com.tisseria.iam.generated.model.CreateMembershipRequest
+import com.tisseria.iam.generated.model.MembershipListResponse
+import com.tisseria.iam.generated.model.MembershipResponse
+import com.tisseria.iam.generated.model.ReplaceMembershipRolesRequest
+import com.tisseria.iam.infra.converter.MembershipOpenApiConverter
+import com.tisseria.iam.infra.security.MembershipPermissions
+import com.tisseria.iam.infra.security.toUserTokenClaims
+import com.tisseria.iam.lib.authz.RequireEffectivePermissions
+import org.springframework.http.ResponseEntity
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
+import org.springframework.stereotype.Service
+
+@Service
+class MembershipApiDelegateAdapter(
+  private val membershipApi: MembershipApi,
+  private val openApiConverter: MembershipOpenApiConverter,
+) : MembershipApiDelegate {
+
+  @RequireEffectivePermissions(MembershipPermissions.READ)
+  override fun listTenantMemberships(tenantId: String): ResponseEntity<MembershipListResponse> {
+    val memberships = membershipApi.list(currentJwt().token.toUserTokenClaims(), tenantId)
+    return ResponseEntity.ok(openApiConverter.convertList(memberships))
+  }
+
+  @RequireEffectivePermissions(MembershipPermissions.READ)
+  override fun getTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.get(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+    return ResponseEntity.ok(openApiConverter.convert(membership))
+  }
+
+  @RequireEffectivePermissions(MembershipPermissions.CREATE, allowWithoutMembership = true)
+  override fun createTenantMembership(
+    tenantId: String,
+    createMembershipRequest: CreateMembershipRequest,
+  ): ResponseEntity<MembershipResponse> {
+    val membership =
+      membershipApi.create(
+        caller = currentJwt().token.toUserTokenClaims(),
+        tenantId = tenantId,
+        userId = createMembershipRequest.userId,
+        roles = createMembershipRequest.roles.toSet(),
+      )
+    return ResponseEntity.ok(openApiConverter.convert(membership))
+  }
+
+  @RequireEffectivePermissions(MembershipPermissions.SUSPEND)
+  override fun suspendTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.suspend(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+    return ResponseEntity.ok(openApiConverter.convert(membership))
+  }
+
+  @RequireEffectivePermissions(MembershipPermissions.ACTIVATE)
+  override fun activateTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.activate(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+    return ResponseEntity.ok(openApiConverter.convert(membership))
+  }
+
+  @RequireEffectivePermissions(MembershipPermissions.REMOVE)
+  override fun removeTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.remove(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+    return ResponseEntity.ok(openApiConverter.convert(membership))
+  }
+
+  @RequireEffectivePermissions(MembershipPermissions.ROLES_EDIT)
+  override fun replaceTenantMembershipRoles(
+    tenantId: String,
+    userId: String,
+    replaceMembershipRolesRequest: ReplaceMembershipRolesRequest,
+  ): ResponseEntity<MembershipResponse> {
+    val membership =
+      membershipApi.replaceRoles(
+        caller = currentJwt().token.toUserTokenClaims(),
+        tenantId = tenantId,
+        userId = userId,
+        roles = replaceMembershipRolesRequest.roles.toSet(),
+      )
+    return ResponseEntity.ok(openApiConverter.convert(membership))
+  }
+
+  private fun currentJwt(): JwtAuthenticationToken {
+    val authentication = SecurityContextHolder.getContext().authentication
+    require(authentication is JwtAuthenticationToken) {
+      "Expected JWT authentication"
+    }
+    return authentication
+  }
+}

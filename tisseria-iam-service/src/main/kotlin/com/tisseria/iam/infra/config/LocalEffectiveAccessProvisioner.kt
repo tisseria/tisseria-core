@@ -1,8 +1,10 @@
 package com.tisseria.iam.infra.config
 
-import com.tisseria.iam.domain.model.ActiveMembership
+import com.tisseria.iam.domain.model.Membership
+import com.tisseria.iam.domain.model.MembershipOrigin
+import com.tisseria.iam.domain.model.MembershipState
 import com.tisseria.iam.domain.model.ProductIdentityMapping
-import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
@@ -12,7 +14,7 @@ import org.springframework.stereotype.Component
 class LocalEffectiveAccessProvisioner(
   private val properties: LocalEffectiveAccessProperties,
   private val identityStore: InMemoryProductIdentityMappingStore,
-  private val membershipStore: InMemoryMembershipStore,
+  private val memberships: MembershipRepositorySpi,
 ) : com.tisseria.iam.domain.spi.LocalHumanAccessProvisioner {
 
   override fun ensureHumanPrincipal(productId: String, cognitoSubject: String) {
@@ -36,14 +38,16 @@ class LocalEffectiveAccessProvisioner(
       )
     }
     val tenantId = properties.demoTenantId.trim()
-    if (membershipStore.findMembership(normalizedProduct, tenantId, userId) == null) {
-      membershipStore.put(
-        ActiveMembership(
+    if (memberships.findMembership(normalizedProduct, tenantId, userId) == null) {
+      memberships.save(
+        Membership(
+          membershipId = "mbr-$userId",
           productId = normalizedProduct,
           tenantId = tenantId,
           userId = userId,
-          membershipId = "mbr-$userId",
           roles = setOf(properties.demoRole),
+          state = MembershipState.ACTIVE,
+          origin = MembershipOrigin.GRANTED,
           securityIdentifiers = setOf(subject),
         ),
       )

@@ -3,6 +3,7 @@ package com.tisseria.iam.domain.spi
 import com.tisseria.iam.domain.model.ChallengeResponse
 import com.tisseria.iam.domain.model.ChallengeSession
 import com.tisseria.iam.domain.model.HumanLoginClientConfig
+import com.tisseria.iam.domain.model.HumanLoginTokens
 import com.tisseria.iam.domain.spi.model.PasswordResetDispatch
 import com.tisseria.iam.domain.spi.model.ProviderOutcome
 import com.tisseria.iam.domain.spi.model.SoftwareTokenAssociation
@@ -37,4 +38,10 @@ interface IdentityProviderPort {
   fun provisionPermanentUser(client: HumanLoginClientConfig, username: String, password: String, email: String)
 
   fun provisionTemporaryUser(client: HumanLoginClientConfig, username: String, password: String, email: String)
+
+  /** Crée l'identité humaine et retourne le subject fournisseur (`sub`), distinct du userId IAM. */
+  fun openHumanIdentity(client: HumanLoginClientConfig, username: String, password: String, email: String): String
+
+  /** Échange un refresh token Cognito. Ne conserve pas le jeton. */
+  fun refresh(client: HumanLoginClientConfig, username: String, refreshToken: String): HumanLoginTokens
 }

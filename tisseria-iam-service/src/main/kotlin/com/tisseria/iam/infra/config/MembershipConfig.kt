@@ -1,0 +1,51 @@
+package com.tisseria.iam.infra.config
+
+import com.tisseria.iam.application.workflow.MembershipService
+import com.tisseria.iam.domain.api.MembershipApi
+import com.tisseria.iam.domain.spi.AccessInvalidationOutboxSpi
+import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
+import com.tisseria.iam.domain.spi.InvalidationIdGeneratorSpi
+import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
+import com.tisseria.iam.domain.spi.MembershipIdGeneratorSpi
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
+import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
+import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
+import java.time.Clock
+import java.util.UUID
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration
+class MembershipConfig {
+
+  @Bean
+  fun membershipIdGenerator(): MembershipIdGeneratorSpi =
+    MembershipIdGeneratorSpi { "mbr-${UUID.randomUUID()}" }
+
+  @Bean
+  fun membershipApi(
+    humanClients: HumanClientProductRegistrySpi,
+    machineClients: MachineClientProductRegistrySpi,
+    identities: ProductIdentityMappingSpi,
+    memberships: MembershipRepositorySpi,
+    roles: ProductRoleCatalogSpi,
+    ids: MembershipIdGeneratorSpi,
+    unitOfWork: MembershipUnitOfWorkSpi,
+    invalidations: AccessInvalidationOutboxSpi,
+    invalidationIds: InvalidationIdGeneratorSpi,
+    clock: Clock,
+  ): MembershipApi =
+    MembershipService(
+      humanClients = humanClients,
+      machineClients = machineClients,
+      identities = identities,
+      memberships = memberships,
+      roles = roles,
+      ids = ids,
+      unitOfWork = unitOfWork,
+      invalidations = invalidations,
+      invalidationIds = invalidationIds,
+      clock = clock,
+    )
+}

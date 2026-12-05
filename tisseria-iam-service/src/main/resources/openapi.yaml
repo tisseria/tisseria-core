@@ -19,6 +19,10 @@ tags:
     description: Endpoints internes consommés par tisseria-api-gateway (cache Caffeine)
   - name: EffectiveAccess
     description: Contexte d'autorisation effectif (rôles + catalogue + droits commerciaux)
+  - name: Membership
+    description: Membership of a user in one tenant of the product carried by the human access token
+  - name: AccountProvisioning
+    description: Machine opening of a customer account. Mints the tenant. Does not grant a business permission.
 paths:
   /api/v1/auth/login:
     post:
@@ -91,6 +95,53 @@ paths:
           description: Trop de tentatives
         '502':
           description: Erreur du fournisseur d'identité
+  /api/v1/auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: postAuthRefresh
+      summary: Renouveler le jeton d'accès humain
+      description: |
+        Le secret du client humain reste côté serveur.
+        IAM appelle Cognito avec le refresh token et ne le conserve pas.
+        Le produit envoie le nom d'utilisateur, nécessaire au secret hash.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Nouveau jeton d'accès
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+        '401':
+          description: Refresh token refusé
+        '403':
+          description: Produit inconnu
+        '502':
+          description: Erreur du fournisseur d'identité
+  /api/v1/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: postAuthLogout
+      summary: Révoquer la session Cognito du compte authentifié
+      description: |
+        Appelle la déconnexion globale Cognito pour le nom d'utilisateur du jeton.
+        Le jeton d'accès déjà signé reste acceptable jusqu'à son expiration.
+        Aucune collection de sessions n'est écrite.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session Cognito révoquée
+        '401':
+          description: Jeton absent ou invalide
+        '403':
+          description: Jeton machine ou client inconnu
   /api/v1/auth/password/forgot:
     post:
       tags: [Authentication]
@@ -236,6 +287,42 @@ paths:
           description: Token absent ou invalide
         '403':
           description: Token humain ou client inconnu
+  /api/v1/provisioning:
+    post:
+      tags: [AccountProvisioning]
+      operationId: provisionAccount
+      summary: Open a customer account
+      description: |
+        Machine access token with scope tisseria-iam/provisioning.
+        The product comes from the machine client. The caller does not send a tenantId.
+        IAM creates the human identity, mints the tenant, and opens the OWNER membership.
+        The same consumerReference returns the same userId and tenantId.
+        The subscription is not part of this operation.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProvisionAccountRequest'
+      responses:
+        '200':
+          description: Opened or existing account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvisionedAccountResponse'
+        '400':
+          description: Missing username, email, password, or consumerReference
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Human token, unknown machine client, or missing scope tisseria-iam/provisioning
+        '409':
+          description: The product has no principal role
+        '502':
+          description: Identity provider rejected the account
   /api/v1/auth/me:
     get:
       tags: [Authentication]
@@ -397,7 +484,218 @@ paths:
           description: Caller, product, scope or membership not authorized
         '503':
           description: Required dependency unavailable; fail closed
+  /api/v1/tenants/{tenantId}/memberships:
+    get:
+      tags: [Membership]
+      operationId: listTenantMemberships
+      summary: List memberships of a tenant
+      description: |
+        Product comes from the human access token. Any active member of the tenant may list.
+        Removed memberships are omitted. Pending invitations are not produced by this API.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      responses:
+        '200':
+          description: Memberships of the tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipListResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller is not an active member of the tenant
+    post:
+      tags: [Membership]
+      operationId: createTenantMembership
+      summary: Create a membership
+      description: |
+        Two paths. Opening a tenant: the caller creates their own membership and receives the
+        product principal role (OWNER until the catalog names it). Granting: an active principal
+        adds an existing user of the product and may include the principal role.
+        Repeating a non-removed triplet returns the existing membership. A removed triplet is not reopened.
+        The first account can be removed once another active principal remains.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMembershipRequest'
+      responses:
+        '200':
+          description: Created or existing membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '400':
+          description: Missing user or role
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller cannot administer this tenant
+        '409':
+          description: Unknown role, removed membership, or tenant bootstrap rule
+  /api/v1/tenants/{tenantId}/memberships/{userId}:
+    get:
+      tags: [Membership]
+      operationId: getTenantMembership
+      summary: Read one membership
+      description: Any active member of the tenant may read a non-removed membership.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller is not an active member of the tenant
+        '404':
+          description: Membership was not found
+  /api/v1/tenants/{tenantId}/memberships/{userId}/suspend:
+    post:
+      tags: [Membership]
+      operationId: suspendTenantMembership
+      summary: Suspend a membership
+      description: Active owner only. The last active owner of the tenant is protected.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Suspended membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller is not an active owner
+        '404':
+          description: Membership was not found
+        '409':
+          description: Illegal transition or last active owner protected
+  /api/v1/tenants/{tenantId}/memberships/{userId}/activate:
+    post:
+      tags: [Membership]
+      operationId: activateTenantMembership
+      summary: Activate a suspended membership
+      description: Active owner only. Restores a suspended membership to active.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Active membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller is not an active owner
+        '404':
+          description: Membership was not found
+        '409':
+          description: Membership is not suspended
+  /api/v1/tenants/{tenantId}/memberships/{userId}/remove:
+    post:
+      tags: [Membership]
+      operationId: removeTenantMembership
+      summary: Remove a membership
+      description: Active owner only. The last active owner of the tenant is protected. Removal is not reopened.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Removed membership
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller is not an active owner
+        '404':
+          description: Membership was not found
+        '409':
+          description: Last active owner protected
+  /api/v1/tenants/{tenantId}/memberships/{userId}/roles:
+    post:
+      tags: [Membership]
+      operationId: replaceTenantMembershipRoles
+      summary: Replace membership roles
+      description: |
+        Active owner only. Replaces the role set. Every role must already exist for the product.
+        The change is refused when it would leave the tenant without an active owner.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceMembershipRolesRequest'
+      responses:
+        '200':
+          description: Membership with the new roles
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '400':
+          description: Missing role
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller is not an active owner
+        '404':
+          description: Membership was not found
+        '409':
+          description: Unknown role or last active owner protected
 components:
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
   securitySchemes:
     bearerAuth:
       type: http
@@ -437,6 +735,33 @@ components:
           type: string
           nullable: true
           description: SOFTWARE_TOKEN_MFA ou SMS_MFA lorsque le défi est MFA_SELECTION_REQUIRED
+    RefreshTokenRequest:
+      type: object
+      required: [username, refreshToken, productCode]
+      properties:
+        username:
+          type: string
+        refreshToken:
+          type: string
+          format: password
+        productCode:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+    RefreshTokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int32
+        refreshToken:
+          type: string
+          nullable: true
     PasswordForgotRequest:
       type: object
       required: [username, productCode]
@@ -619,6 +944,65 @@ components:
           type: string
         userId:
           type: string
+    CreateMembershipRequest:
+      type: object
+      required: [userId, roles]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+    ReplaceMembershipRolesRequest:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+    MembershipResponse:
+      type: object
+      required: [membershipId, productId, tenantId, userId, roles, state, origin]
+      properties:
+        membershipId:
+          type: string
+        productId:
+          type: string
+        tenantId:
+          type: string
+        userId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        state:
+          $ref: '#/components/schemas/MembershipState'
+        origin:
+          $ref: '#/components/schemas/MembershipOrigin'
+    MembershipListResponse:
+      type: object
+      required: [memberships]
+      properties:
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/MembershipResponse'
+    MembershipState:
+      type: string
+      enum: [ACTIVE, SUSPENDED, REMOVED]
+    MembershipOrigin:
+      type: string
+      enum: [ACCOUNT_OPENING, GRANTED]
     AccessContextResponse:
       type: object
       required:
@@ -675,4 +1059,41 @@ components:
         expiredAt:
           type: string
           format: date-time
-          nullable: true
+    ProvisionAccountRequest:
+      type: object
+      required: [username, email, password, consumerReference]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          example: marie@escalia.example
+        email:
+          type: string
+          minLength: 1
+          example: marie@escalia.example
+        password:
+          type: string
+          minLength: 1
+        consumerReference:
+          type: string
+          minLength: 1
+          example: signup-marie
+    ProvisionedAccountResponse:
+      type: object
+      required: [userId, tenantId, membershipId, role, origin]
+      properties:
+        userId:
+          type: string
+          example: usr-marie
+        tenantId:
+          type: string
+          example: tnt-marie
+        membershipId:
+          type: string
+          example: mbr-marie
+        role:
+          type: string
+          example: OWNER
+        origin:
+          type: string
+          enum: [ACCOUNT_OPENING]

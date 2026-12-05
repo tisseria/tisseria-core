@@ -40,3 +40,6 @@ tisseria:
           - TOTP_MFA_REQUIRED
           - MFA_SETUP_REQUIRED
           - MFA_SELECTION_REQUIRED
+    mongodb:
+      uri: ${TISSERIA_IAM_MONGODB_URI:}
+      database: ${TISSERIA_IAM_MONGODB_DATABASE:tisseria-iam}

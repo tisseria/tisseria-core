@@ -10,6 +10,7 @@ import com.tisseria.iam.generated.model.ChallengeRespondRequest
 import com.tisseria.iam.generated.model.HumanLoginResponse
 import com.tisseria.iam.generated.model.M2mTokenResponse
 import com.tisseria.iam.generated.model.PasswordResetAcceptedResponse
+import com.tisseria.iam.generated.model.RefreshTokenResponse
 import org.springframework.stereotype.Component
 
 @Component
@@ -55,6 +56,14 @@ class HumanLoginOpenApiConverter {
       expiresIn = tokens.expiresInSeconds,
       refreshToken = tokens.refreshToken,
       challenge = null,
+    )
+
+  fun convertRefresh(tokens: HumanLoginTokens): RefreshTokenResponse =
+    RefreshTokenResponse(
+      accessToken = tokens.accessToken,
+      tokenType = tokens.tokenType,
+      expiresIn = tokens.expiresInSeconds,
+      refreshToken = tokens.refreshToken,
     )
 
   fun convertM2mToken(tokens: HumanLoginTokens): M2mTokenResponse =

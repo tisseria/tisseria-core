@@ -38,7 +38,13 @@ class IamExceptionAdvice {
             IamErrorCode.INVALID_CHALLENGE_RESPONSE,
             IamErrorCode.INVALID_REQUEST,
             -> HttpStatus.BAD_REQUEST
-            IamErrorCode.IDENTITY_NOT_FOUND -> HttpStatus.NOT_FOUND
+            IamErrorCode.IDENTITY_NOT_FOUND,
+            IamErrorCode.MEMBERSHIP_NOT_FOUND,
+            -> HttpStatus.NOT_FOUND
+            IamErrorCode.MEMBERSHIP_CONFLICT,
+            IamErrorCode.LAST_OWNER_PROTECTED,
+            IamErrorCode.UNKNOWN_ROLE,
+            -> HttpStatus.CONFLICT
             IamErrorCode.CHALLENGE_INVALID_OR_EXPIRED -> HttpStatus.GONE
             IamErrorCode.TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS
             IamErrorCode.IDENTITY_PROVIDER_ERROR -> HttpStatus.BAD_GATEWAY

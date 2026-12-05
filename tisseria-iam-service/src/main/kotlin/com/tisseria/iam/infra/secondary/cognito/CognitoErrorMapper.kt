@@ -24,6 +24,7 @@ enum class CognitoOperation {
   MFA,
   REVOKE,
   PROVISION,
+  REFRESH,
 }
 
 object CognitoErrorMapper {
@@ -34,13 +35,13 @@ object CognitoErrorMapper {
     val code =
       when (ex) {
         is NotAuthorizedException ->
-          if (operation == CognitoOperation.LOGIN) {
+          if (operation == CognitoOperation.LOGIN || operation == CognitoOperation.REFRESH) {
             IamErrorCode.INVALID_CREDENTIALS
           } else {
             IamErrorCode.CHALLENGE_INVALID_OR_EXPIRED
           }
         is UserNotFoundException ->
-          if (operation == CognitoOperation.LOGIN) {
+          if (operation == CognitoOperation.LOGIN || operation == CognitoOperation.REFRESH) {
             IamErrorCode.INVALID_CREDENTIALS
           } else {
             IamErrorCode.INVALID_CODE

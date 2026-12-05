@@ -8,4 +8,8 @@ import com.tisseria.iam.domain.model.ProductIdentityMapping
  */
 interface ProductIdentityMappingSpi {
   fun findByProductAndSubject(productId: String, subject: String): ProductIdentityMapping?
+
+  fun findByProductAndUserId(productId: String, userId: String): ProductIdentityMapping?
+
+  fun save(mapping: ProductIdentityMapping)
 }

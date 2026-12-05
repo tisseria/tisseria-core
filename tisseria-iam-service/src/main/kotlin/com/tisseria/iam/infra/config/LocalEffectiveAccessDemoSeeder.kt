@@ -1,6 +1,8 @@
 package com.tisseria.iam.infra.config
 
 import com.tisseria.iam.domain.model.ProductPermissionCatalog
+import com.tisseria.iam.domain.validator.MembershipRules
+import com.tisseria.iam.infra.security.MembershipPermissions
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryPermissionCatalogStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
 import org.slf4j.LoggerFactory
@@ -30,6 +32,12 @@ class LocalEffectiveAccessDemoSeeder(
       productId = productId,
       role = properties.demoRole,
       permissions = properties.demoPermissions.toSet(),
+    )
+    rolePermissionStore.put(
+      productId = productId,
+      role = MembershipRules.PRINCIPAL,
+      permissions = MembershipPermissions.ALL,
+      principal = true,
     )
     log.info(
       "iam.local.effective_access_seeded product={} tenant={} role={} permissions={}",

@@ -96,6 +96,19 @@ class CompromiseUuidJwtLoginTest {
           password: String,
           email: String,
         ) = Unit
+
+        override fun openHumanIdentity(
+          client: HumanLoginClientConfig,
+          username: String,
+          password: String,
+          email: String,
+        ): String = "sub-$username"
+
+        override fun refresh(
+          client: HumanLoginClientConfig,
+          username: String,
+          refreshToken: String,
+        ): HumanLoginTokens = HumanLoginTokens(refreshToken, "Bearer", 3600, null)
       }
 
     val registry =

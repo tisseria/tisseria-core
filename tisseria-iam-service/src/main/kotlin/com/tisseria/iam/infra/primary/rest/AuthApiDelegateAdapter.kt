@@ -5,6 +5,7 @@ import com.tisseria.iam.domain.api.AuthenticationContextApi
 import com.tisseria.iam.domain.api.HumanPasswordLoginApi
 import com.tisseria.iam.domain.api.MfaEnrollmentApi
 import com.tisseria.iam.domain.api.PasswordRecoveryApi
+import com.tisseria.iam.domain.api.SessionLifecycleApi
 import com.tisseria.iam.generated.api.AuthenticationApiDelegate
 import com.tisseria.iam.generated.model.AuthenticatedUserResponse
 import com.tisseria.iam.generated.model.ChallengeRespondRequest
@@ -13,6 +14,8 @@ import com.tisseria.iam.generated.model.HumanLoginResponse
 import com.tisseria.iam.generated.model.PasswordConfirmRequest
 import com.tisseria.iam.generated.model.PasswordForgotRequest
 import com.tisseria.iam.generated.model.PasswordResetAcceptedResponse
+import com.tisseria.iam.generated.model.RefreshTokenRequest
+import com.tisseria.iam.generated.model.RefreshTokenResponse
 import com.tisseria.iam.generated.model.TotpEnrollmentResponse
 import com.tisseria.iam.generated.model.TotpVerifyRequest
 import com.tisseria.iam.infra.converter.AuthenticatedUserOpenApiConverter
@@ -30,6 +33,7 @@ class AuthApiDelegateAdapter(
   private val passwordRecoveryApi: PasswordRecoveryApi,
   private val mfaEnrollmentApi: MfaEnrollmentApi,
   private val accountSecurityApi: AccountSecurityApi,
+  private val sessionLifecycleApi: SessionLifecycleApi,
   private val openApiConverter: AuthenticatedUserOpenApiConverter,
   private val humanLoginOpenApiConverter: HumanLoginOpenApiConverter,
 ) : AuthenticationApiDelegate {
@@ -55,6 +59,21 @@ class AuthApiDelegateAdapter(
         response = humanLoginOpenApiConverter.toChallengeResponse(challengeRespondRequest),
       )
     return ResponseEntity.ok(humanLoginOpenApiConverter.convert(outcome))
+  }
+
+  override fun postAuthRefresh(refreshTokenRequest: RefreshTokenRequest): ResponseEntity<RefreshTokenResponse> {
+    val tokens =
+      sessionLifecycleApi.refresh(
+        productCode = refreshTokenRequest.productCode,
+        username = refreshTokenRequest.username,
+        refreshToken = refreshTokenRequest.refreshToken,
+      )
+    return ResponseEntity.ok(humanLoginOpenApiConverter.convertRefresh(tokens))
+  }
+
+  override fun postAuthLogout(): ResponseEntity<Unit> {
+    sessionLifecycleApi.logout(currentJwt().token.toUserTokenClaims())
+    return ResponseEntity.noContent().build()
   }
 
   override fun postAuthPasswordForgot(

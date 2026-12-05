@@ -16,16 +16,20 @@ import com.tisseria.iam.infra.secondary.cognito.CognitoChallengeMapper
 class ScriptedIdentityProvider : IdentityProviderPort {
   var nextFailure: IamErrorCode? = null
   var failNextPasswordSet: Boolean = false
+  var openedIdentities: Int = 0
 
   private val users = linkedMapOf<String, User>()
   private val sessions = linkedMapOf<String, String>()
+  private val revoked = mutableSetOf<String>()
   private var sequence = 0
 
   fun reset() {
     nextFailure = null
     failNextPasswordSet = false
+    openedIdentities = 0
     users.clear()
     sessions.clear()
+    revoked.clear()
     sequence = 0
     seed("alice@tisseria.example")
     seed("temp@tisseria.example", permanent = false)
@@ -178,7 +182,27 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     user.permanent = true
   }
 
-  override fun revokeSessions(userPoolId: String, username: String) = Unit
+  override fun revokeSessions(userPoolId: String, username: String) {
+    revoked += username
+  }
+
+  override fun refresh(
+    client: HumanLoginClientConfig,
+    username: String,
+    refreshToken: String,
+  ): HumanLoginTokens {
+    consumeFailure()
+    users[username] ?: throw AuthenticationFailures.exception(IamErrorCode.INVALID_CREDENTIALS)
+    if (username in revoked || refreshToken != "refresh:$username") {
+      throw AuthenticationFailures.exception(IamErrorCode.INVALID_CREDENTIALS)
+    }
+    return HumanLoginTokens(
+      accessToken = "access:$username:${++sequence}",
+      tokenType = "Bearer",
+      expiresInSeconds = 3600,
+      refreshToken = null,
+    )
+  }
 
   override fun provisionPermanentUser(
     client: HumanLoginClientConfig,
@@ -201,6 +225,20 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     email: String,
   ) {
     users[username] = User(username = username, password = password, email = email, permanent = false)
+  }
+
+  override fun openHumanIdentity(
+    client: HumanLoginClientConfig,
+    username: String,
+    password: String,
+    email: String,
+  ): String {
+    if (users.containsKey(username)) {
+      throw AuthenticationFailures.exception(IamErrorCode.IDENTITY_PROVIDER_ERROR)
+    }
+    users[username] = User(username = username, password = password, email = email, permanent = true)
+    openedIdentities += 1
+    return "sub-$username"
   }
 
   private fun consumeFailure() {

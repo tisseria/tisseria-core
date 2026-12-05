@@ -45,6 +45,7 @@ class IamSecurityConfig {
                       "/api/v1/auth/login/challenges/*/respond",
                       "/api/v1/auth/password/forgot",
                       "/api/v1/auth/password/confirm",
+                      "/api/v1/auth/refresh",
                       "/api/v1/auth/m2m/token",
                     ).permitAll()
                     .requestMatchers(
@@ -52,9 +53,13 @@ class IamSecurityConfig {
                       "/api/v1/auth/m2m/context",
                       "/api/v1/auth/mfa/totp/enroll",
                       "/api/v1/auth/mfa/totp/verify",
+                      "/api/v1/auth/logout",
                       "/api/v1/auth/security/compromise",
                       "/api/v1/access/context/me/*",
                       "/api/v1/access/context/users/*/*",
+                      "/api/v1/tenants/*/memberships",
+                      "/api/v1/tenants/*/memberships/**",
+                      "/api/v1/provisioning",
                       "/internal/v1/clients",
                       "/internal/v1/identities/resolve",
                       "/internal/v1/revocations/check",

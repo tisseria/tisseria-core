@@ -43,6 +43,21 @@ class AwsCognitoHumanPasswordAuthAdapter(
       outcomeFrom(authAttempt)
     }
 
+  override fun refresh(
+    client: HumanLoginClientConfig,
+    username: String,
+    refreshToken: String,
+  ): HumanLoginTokens =
+    call(CognitoOperation.REFRESH) {
+      val parameters =
+        mapOf(
+          "REFRESH_TOKEN" to refreshToken,
+          "SECRET_HASH" to secretHash(client, username),
+        )
+      val attempt = adminRefresh(client, parameters) ?: initiateRefresh(client, parameters)
+      tokensFromResult(attempt.authenticationResult)
+    }
+
   override fun respond(
     client: HumanLoginClientConfig,
     session: ChallengeSession,
@@ -200,6 +215,38 @@ class AwsCognitoHumanPasswordAuthAdapter(
     }
   }
 
+  override fun openHumanIdentity(
+    client: HumanLoginClientConfig,
+    username: String,
+    password: String,
+    email: String,
+  ): String {
+    val created =
+      call(CognitoOperation.PROVISION) {
+        cognito.adminCreateUser { request ->
+          request
+            .userPoolId(client.userPoolId)
+            .username(username)
+            .temporaryPassword(password)
+            .messageAction(MessageActionType.SUPPRESS)
+            .userAttributes(AttributeType.builder().name("email").value(email).build())
+        }
+      }
+    val subject = created.user()?.attributes()?.firstOrNull { it.name() == "sub" }?.value()?.trim().orEmpty()
+    if (subject.isEmpty()) {
+      deleteUserQuietly(client, username)
+      throw AuthenticationFailures.exception(IamErrorCode.IDENTITY_PROVIDER_ERROR)
+    }
+    try {
+      setPermanentPassword(client, username, password)
+    } catch (ex: IamException) {
+      log.warn("cognito.provision.rolled_back username={}", username)
+      deleteUserQuietly(client, username)
+      throw ex
+    }
+    return subject
+  }
+
   override fun provisionTemporaryUser(
     client: HumanLoginClientConfig,
     username: String,
@@ -298,6 +345,40 @@ class AwsCognitoHumanPasswordAuthAdapter(
         throw ex
       }
     }
+
+  private fun adminRefresh(
+    client: HumanLoginClientConfig,
+    authParameters: Map<String, String>,
+  ): AuthAttempt? =
+    try {
+      val response =
+        cognito.adminInitiateAuth { request ->
+          request
+            .userPoolId(client.userPoolId)
+            .clientId(client.clientId)
+            .authFlow(AuthFlowType.REFRESH_TOKEN_AUTH)
+            .authParameters(authParameters)
+        }
+      AuthAttempt(response.challengeName()?.toString(), response.session(), response.authenticationResult(), null)
+    } catch (ex: InvalidParameterException) {
+      if (ex.message?.contains("Auth flow not enabled", ignoreCase = true) == true) {
+        log.debug("cognito.refresh.admin_flow_unavailable")
+        null
+      } else {
+        throw ex
+      }
+    }
+
+  private fun initiateRefresh(
+    client: HumanLoginClientConfig,
+    authParameters: Map<String, String>,
+  ): AuthAttempt {
+    val response =
+      cognito.initiateAuth { request ->
+        request.clientId(client.clientId).authFlow(AuthFlowType.REFRESH_TOKEN_AUTH).authParameters(authParameters)
+      }
+    return AuthAttempt(response.challengeName()?.toString(), response.session(), response.authenticationResult(), null)
+  }
 
   private fun initiatePasswordAuth(
     client: HumanLoginClientConfig,
