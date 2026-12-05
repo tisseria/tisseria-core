@@ -6,7 +6,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 data class TisseriaSecurityProperties(
   val productId: String = "",
   val jwt: Jwt = Jwt(),
+  val account: Account = Account(),
 ) {
+  data class Account(
+    val gatewayBaseUrl: String = "",
+  )
   data class Jwt(
     val mode: JwtMode = JwtMode.TISSERIA_INTERNAL,
     val issuerUri: String = "",
