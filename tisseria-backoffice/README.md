@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/` (tab **H2M**) or `/m2m` (tab **M2M**).
+Open `http://localhost:5173/`. The shell is the Console V1.0 (Terracotta Weave). Sidebar: sign-in, password recovery, session overview, effective access, machine token, security, settings.
 
 After sign-in, the dashboard decodes the Cognito token locally for display, then calls
 `GET /access/context/me/{tenantId}` once via the gateway (`VITE_DEFAULT_TENANT_ID`, default
