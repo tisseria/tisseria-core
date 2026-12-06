@@ -12,6 +12,8 @@
     "node": ">=20"
   },
   "dependencies": {
+    "geist": "^1.4.0",
+    "lucide-react": "^0.468.0",
     "fumadocs-core": "15.8.5",
     "fumadocs-mdx": "11.10.1",
     "fumadocs-ui": "15.8.5",

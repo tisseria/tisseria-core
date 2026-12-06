@@ -7,7 +7,6 @@ import Link from 'next/link';
 const tabs = [
   { id: 'tokens', href: '/docs/iam/backend/tokens', en: 'Tokens', fr: 'Jetons' },
   { id: 'spring', href: '/docs/iam/backend/spring', en: 'Spring integration', fr: 'Intégration Spring' },
-  { id: 'playground', href: '/docs/iam/backend/playground', en: 'Playground', fr: 'Playground' },
   { id: 'invalidation', href: '/docs/iam/backend/invalidation', en: 'Invalidation', fr: 'Invalidation' },
 ] as const;
 

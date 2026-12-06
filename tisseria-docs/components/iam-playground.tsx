@@ -941,14 +941,13 @@ export function Sequence({
   );
 }
 
-export function IamPlayground() {
+export function IamPlayground({ scene = 'marie-paul' }: { scene?: 'marie-paul' | 'sign-in' | 'call-escalia' }) {
   const { locale } = useI18n();
   const fr = locale === 'fr';
   const names: Record<string, string> = fr ? { Gateway: 'Passerelle' } : {};
   const playgrounds = [
     {
       id: 'marie-paul' as const,
-      label: fr ? 'Marie et Paul' : 'Marie and Paul',
       summary: fr
         ? "Marie arrive. Escalia demande une fois à la lib. La lib ouvre le compte, puis Marie donne une place à Paul."
         : 'Marie arrives. Escalia asks the lib once. The lib opens the account, then Marie gives Paul a place.',
@@ -959,7 +958,6 @@ export function IamPlayground() {
     },
     {
       id: 'sign-in' as const,
-      label: fr ? 'Connexion' : 'Sign in',
       summary: fr
         ? "Un BFF Escalia demande un jeton d'accès humain à l'hôte Escalia."
         : 'An Escalia BFF asks the Escalia host for a human access token.',
@@ -968,7 +966,6 @@ export function IamPlayground() {
     },
     {
       id: 'call-escalia' as const,
-      label: fr ? 'Appeler Escalia' : 'Call Escalia',
       summary: fr
         ? "Le BFF appelle un chemin produit. La passerelle remplace le jeton Cognito par un JWT interne avant qu'Escalia ne le voie."
         : 'The BFF calls a product path. The gateway swaps the Cognito token for an internal JWT before Escalia sees it.',
@@ -976,27 +973,17 @@ export function IamPlayground() {
       steps: fr ? localize(callEscalia, callEscaliaFr, names) : callEscalia,
     },
   ];
-  const [tab, setTab] = useState<(typeof playgrounds)[number]['id']>('marie-paul');
-  const current = playgrounds.find((item) => item.id === tab) ?? playgrounds[0];
+  const current = playgrounds.find((item) => item.id === scene) ?? playgrounds[0];
 
   return (
-    <div className="lane-set">
-      <div className="backend-tabs" role="tablist" aria-label={fr ? 'Simulations' : 'Playgrounds'}>
-        {playgrounds.map((item) => (
-          <button key={item.id} type="button" role="tab" aria-selected={item.id === current.id} onClick={() => setTab(item.id)}>
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <Sequence
-        key={current.id}
-        summary={current.summary}
-        actors={current.actors}
-        steps={current.steps}
-        badge="Simulation"
-        requestLabel={fr ? 'Requête' : 'Request'}
-        responseLabel={fr ? 'Réponse' : 'Response'}
-      />
-    </div>
+    <Sequence
+      key={`${locale ?? 'en'}-${current.id}`}
+      summary={current.summary}
+      actors={current.actors}
+      steps={current.steps}
+      badge="Simulation"
+      requestLabel={fr ? 'Requête' : 'Request'}
+      responseLabel={fr ? 'Réponse' : 'Response'}
+    />
   );
 }

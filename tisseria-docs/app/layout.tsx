@@ -1,17 +1,8 @@
 import './global.css';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
-import { Figtree, Fraunces } from 'next/font/google';
 import type { ReactNode } from 'react';
-
-const sans = Figtree({
-  subsets: ['latin'],
-  variable: '--font-sans',
-});
-
-const display = Fraunces({
-  subsets: ['latin'],
-  variable: '--font-display',
-});
 
 export const metadata: Metadata = {
   title: {
@@ -24,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">{children}</body>
     </html>
   );

@@ -21,6 +21,7 @@ const publicGroups: ContractGroup[] = [
   { id: 'identity', label: 'Identity', spec: '/openapi/identity.yaml' },
   { id: 'access', label: 'Effective access', spec: '/openapi/access.yaml' },
   { id: 'membership', label: 'Membership', spec: '/openapi/membership.yaml' },
+  { id: 'roles', label: 'Roles', spec: '/openapi/roles.yaml' },
   { id: 'provisioning', label: 'Provisioning', spec: '/openapi/provisioning.yaml' },
 ];
 
@@ -28,6 +29,7 @@ const publicGroupsFr: ContractGroup[] = [
   { id: 'identity', label: 'Identité', spec: '/openapi/identity.yaml' },
   { id: 'access', label: 'Accès effectif', spec: '/openapi/access.yaml' },
   { id: 'membership', label: 'Membership', spec: '/openapi/membership.yaml' },
+  { id: 'roles', label: 'Rôles', spec: '/openapi/roles.yaml' },
   { id: 'provisioning', label: 'Provisionnement', spec: '/openapi/provisioning.yaml' },
 ];
 

@@ -10,8 +10,8 @@
 - [Jetons](/fr/docs/iam/backend/tokens)
 - [Spring integration](/docs/iam/backend/spring)
 - [Intégration Spring](/fr/docs/iam/backend/spring)
-- [Playground](/docs/iam/backend/playground): BFF login and a call into Escalia
-- [Playground, français](/fr/docs/iam/backend/playground)
+- [Registration](/docs/playground/registration): account opening, then a place on that customer
+- [Enregistrement](/fr/docs/playground/registration)
 - [Catalog](/docs/catalog)
 - [Catalogue](/fr/docs/catalog)
 - [LocalHost Config](/docs/localhost)

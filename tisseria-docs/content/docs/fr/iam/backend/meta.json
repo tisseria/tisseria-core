@@ -1,4 +1,4 @@
 {
   "title": "Intégration backend",
-  "pages": ["tokens", "spring", "playground", "invalidation"]
+  "pages": ["tokens", "spring", "invalidation"]
 }

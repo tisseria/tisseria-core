@@ -1,15 +1,14 @@
 import type { RedocRawOptions } from 'redoc';
 
-const sans = 'var(--font-sans), Figtree, ui-sans-serif, sans-serif';
-const display = 'var(--font-display), Fraunces, ui-serif, serif';
-const mono = 'ui-monospace, "IBM Plex Mono", monospace';
+const sans = 'var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif';
+const mono = 'var(--font-geist-mono), ui-monospace, monospace';
 
 export function redocOptions(dark: boolean, embedded = false): RedocRawOptions {
-  const paper = dark ? '#161311' : '#f7f3ec';
-  const ink = dark ? '#f3ece3' : '#1c1612';
-  const muted = dark ? '#b7aa9e' : '#6d6258';
-  const line = dark ? '#3a322c' : '#e4d9cc';
-  const copper = dark ? '#e7a08a' : '#8f3d32';
+  const paper = dark ? '#18181B' : '#F8F0E5';
+  const ink = dark ? '#FAFAFA' : '#3A2A22';
+  const muted = dark ? '#B4B4BD' : '#685548';
+  const line = dark ? '#303036' : '#D8C6B2';
+  const accent = dark ? '#A5AE79' : '#B5533C';
 
   return {
     nativeScrollbars: true,
@@ -24,38 +23,38 @@ export function redocOptions(dark: boolean, embedded = false): RedocRawOptions {
     hideSchemaTitles: true,
     theme: {
       colors: {
-        primary: { main: copper },
+        primary: { main: accent },
         text: { primary: ink, secondary: muted },
         border: { dark: line, light: line },
         http: {
-          get: dark ? '#8fbfa8' : '#1f6b4a',
-          post: copper,
-          put: dark ? '#e2c48a' : '#8a5a12',
-          delete: dark ? '#e7a0a0' : '#9b2c2c',
+          get: dark ? '#A5AE79' : '#475331',
+          post: accent,
+          put: dark ? '#E9C891' : '#8A5A12',
+          delete: dark ? '#E7A0A0' : '#A3370A',
           options: muted,
-          patch: copper,
+          patch: accent,
           basic: muted,
-          link: copper,
+          link: accent,
           head: muted,
         },
       },
       typography: {
-        fontSize: '15px',
+        fontSize: '14px',
         fontFamily: sans,
         lineHeight: '1.6',
         smoothing: 'antialiased',
         headings: {
-          fontFamily: display,
-          fontWeight: '520',
+          fontFamily: sans,
+          fontWeight: '700',
           lineHeight: '1.25',
         },
         code: {
           fontFamily: mono,
           fontSize: '13px',
-          backgroundColor: dark ? '#241e1a' : '#efe7dc',
+          backgroundColor: dark ? '#232326' : '#E2CEB7',
           color: ink,
         },
-        links: { color: copper, visited: copper, hover: ink },
+        links: { color: accent, visited: accent, hover: ink },
       },
       sidebar: {
         backgroundColor: paper,
@@ -63,14 +62,14 @@ export function redocOptions(dark: boolean, embedded = false): RedocRawOptions {
         width: embedded ? '0px' : '240px',
       },
       rightPanel: {
-        backgroundColor: dark ? paper : '#231c18',
-        textColor: dark ? ink : '#f6efe8',
+        backgroundColor: dark ? '#111113' : '#25201C',
+        textColor: dark ? '#FAFAFA' : '#F8F0E5',
         width: embedded ? '48%' : '38%',
       },
       codeBlock: {
-        backgroundColor: dark ? '#100e0c' : '#1a1512',
+        backgroundColor: dark ? '#09090B' : '#1D1815',
       },
-      fab: { backgroundColor: copper, color: '#fffaf6' },
+      fab: { backgroundColor: accent, color: dark ? '#14160D' : '#FFFFFF' },
     },
   };
 }

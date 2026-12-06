@@ -1,3 +1,4 @@
+import { DevelopersHeader } from '@/components/developers-header';
 import { SetLang } from '@/components/set-lang';
 import { i18n, locales, ui } from '@/lib/i18n';
 import { RootProvider } from 'fumadocs-ui/provider';
@@ -40,8 +41,15 @@ export default async function LangLayout({
         locales: [...locales],
         translations: copy,
       }}
+      theme={{
+        attribute: 'class',
+        defaultTheme: 'light',
+        enableSystem: false,
+        storageKey: 'tisseria-theme',
+      }}
     >
       <SetLang lang={lang} />
+      <DevelopersHeader lang={lang} />
       {children}
     </RootProvider>
   );
