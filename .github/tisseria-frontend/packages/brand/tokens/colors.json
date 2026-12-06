@@ -1,0 +1,14 @@
+{
+  "brand": {
+    "name": "Tisseria",
+    "palette": "Terracotta Weave",
+    "colors": {
+      "clay": "#B5533C",
+      "sand": "#E9D8C4",
+      "olive": "#6B7046",
+      "espresso": "#3A2A22",
+      "white": "#FFFFFF",
+      "black": "#000000"
+    }
+  }
+}
