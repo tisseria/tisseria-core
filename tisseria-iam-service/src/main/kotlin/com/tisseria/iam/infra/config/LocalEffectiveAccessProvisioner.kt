@@ -4,7 +4,10 @@ import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
 import com.tisseria.iam.domain.model.ProductIdentityMapping
+import com.tisseria.iam.domain.model.ProductRole
+import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.tisseria.iam.domain.spi.RoleRepositorySpi
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
@@ -15,6 +18,7 @@ class LocalEffectiveAccessProvisioner(
   private val properties: LocalEffectiveAccessProperties,
   private val identityStore: InMemoryProductIdentityMappingStore,
   private val memberships: MembershipRepositorySpi,
+  private val roles: RoleRepositorySpi,
 ) : com.tisseria.iam.domain.spi.LocalHumanAccessProvisioner {
 
   override fun ensureHumanPrincipal(productId: String, cognitoSubject: String) {
@@ -37,6 +41,7 @@ class LocalEffectiveAccessProvisioner(
         ),
       )
     }
+    ensureDemoRole(normalizedProduct)
     val tenantId = properties.demoTenantId.trim()
     if (memberships.findMembership(normalizedProduct, tenantId, userId) == null) {
       memberships.save(
@@ -52,6 +57,23 @@ class LocalEffectiveAccessProvisioner(
         ),
       )
     }
+  }
+
+  private fun ensureDemoRole(productId: String) {
+    val code = properties.demoRole.trim()
+    if (code.isEmpty() || roles.find(productId, code) != null) {
+      return
+    }
+    roles.save(
+      ProductRole(
+        productId = productId,
+        code = code,
+        name = code,
+        description = "Local backoffice",
+        permissions = properties.demoPermissions.map { RolePermission(code = it) },
+        catalogVersion = "",
+      ),
+    )
   }
 
   private fun stableUserId(subject: String): String {

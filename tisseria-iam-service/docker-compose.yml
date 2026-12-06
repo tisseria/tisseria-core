@@ -1,0 +1,51 @@
+# Mongo et Redis locaux pour tisseria-iam-service.
+# Ports hôte hors défaut : Mongo 27018, Redis 6380.
+# Le replica set est requis : les écritures membership ouvrent une transaction.
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: tisseria-iam-mongodb
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27018:27017"
+    volumes:
+      - tisseria-iam-mongodb:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  mongodb-init:
+    image: mongo:7.0
+    container_name: tisseria-iam-mongodb-init
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: "no"
+    entrypoint:
+      - mongosh
+      - --host
+      - mongodb
+      - --quiet
+      - --eval
+      - |
+        try { rs.status() } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]}) }
+
+  redis:
+    image: redis:7.4
+    container_name: tisseria-iam-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - tisseria-iam-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  tisseria-iam-mongodb:
+  tisseria-iam-redis:

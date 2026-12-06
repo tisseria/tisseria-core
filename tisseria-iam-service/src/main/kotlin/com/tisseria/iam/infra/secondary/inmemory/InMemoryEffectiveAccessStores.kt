@@ -16,6 +16,7 @@ import com.tisseria.iam.domain.spi.RolePermissionResolverSpi
 import com.tisseria.iam.domain.spi.RoleRepositorySpi
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.stereotype.Component
 
 class InMemoryMembershipStore : MembershipRepositorySpi {
@@ -173,6 +174,7 @@ class InMemoryRolePermissionStore : RoleRepositorySpi {
 }
 
 @Component
+@ConditionalOnExpression("'\${tisseria.iam.catalog.base-url:}' == ''")
 class InMemoryPermissionCatalogStore : PermissionCatalogSpi {
   private val catalogs = ConcurrentHashMap<String, ProductPermissionCatalog>()
   @Volatile var unavailable: Boolean = false

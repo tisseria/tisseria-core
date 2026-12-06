@@ -1,8 +1,52 @@
 # Cognito illustratif (zip v1.0). Config locale uniquement — jamais committer de secrets.
 # Client humain : activer ALLOW_ADMIN_USER_PASSWORD_AUTH et/ou ALLOW_USER_PASSWORD_AUTH (docs/cognito-integration-guide.md).
 # mvn spring-boot:run -Dspring-boot.run.profiles=local
+spring:
+  application:
+    name: tisseria-iam-service
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${tisseria.iam.cognito.issuer-uri}
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# docker compose up -d (Mongo 27018, Redis 6380). directConnection : membre du replica set annoncé en localhost:27017 dans le conteneur.
 tisseria:
   iam:
+    authentication:
+      session:
+        backend: redis
+        ttl: 3m
+        max-attempts: 5
+        redis-uri: redis://localhost:6380
+      policy:
+        force-password-change-on-creation: false
+        force-password-change-on-compromise: true
+        enabled-challenges:
+          - PASSWORD_CHANGE_REQUIRED
+          - TOTP_MFA_REQUIRED
+          - MFA_SETUP_REQUIRED
+          - MFA_SELECTION_REQUIRED
+    mongodb:
+      uri: mongodb://localhost:27018/?directConnection=true
+      database: tisseria-iam
+    catalog:
+      base-url: ${TISSERIA_IAM_CATALOG_BASE_URL:http://localhost:8080}
     cognito:
       issuer-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D
       user-pool-id: ca-central-1_5TmrFCr2D
@@ -23,6 +67,3 @@ tisseria:
       effective-access:
         demo-tenant-id: local
         demo-role: BACKOFFICE_DEMO
-
-server:
-  port: 8081

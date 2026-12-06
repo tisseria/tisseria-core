@@ -9,8 +9,15 @@ data class LocalEffectiveAccessProperties(
 ) {
   val demoPermissions: List<String> =
     listOf(
-      "workspace.view",
-      "workspace.admin",
-      "catalog.permissions.read",
+      "products-manage",
+      "memberships-read",
+      "memberships-create",
+      "memberships-suspend",
+      "memberships-activate",
+      "memberships-remove",
+      "membership-roles-edit",
+      "roles-read",
+      "roles-create",
+      "roles-edit",
     )
 }
