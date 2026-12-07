@@ -2,8 +2,8 @@ package com.tisseria.securitycatalog.infra.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Profile
-import org.springframework.core.annotation.Order
+import org.springframework.core.env.Environment
+import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
@@ -15,26 +15,20 @@ import org.springframework.security.web.SecurityFilterChain
 class CatalogSecurityConfig {
 
     @Bean
-    @Profile("local")
-    @Order(0)
-    fun localCatalogReadChain(http: HttpSecurity): SecurityFilterChain =
-        http
-            .securityMatcher("/api/v1/products/*/permissions")
-            .csrf { it.disable() }
-            .authorizeHttpRequests { it.anyRequest().permitAll() }
-            .build()
-
-    @Bean
-    @Order(1)
-    fun catalogSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
+    fun catalogSecurityFilterChain(
+        http: HttpSecurity,
+        jwtDecoder: JwtDecoder,
+        environment: Environment,
+    ): SecurityFilterChain =
         http
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { auth ->
-                auth
-                    .requestMatchers("/actuator/health", "/actuator/info").permitAll()
-                    .requestMatchers("/api/v1/**").authenticated()
-                    .anyRequest().denyAll()
+                auth.requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                if (environment.matchesProfiles("local")) {
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/products/*/permissions").permitAll()
+                }
+                auth.requestMatchers("/api/v1/**").authenticated().anyRequest().denyAll()
             }
             .oauth2ResourceServer { oauth ->
                 oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
