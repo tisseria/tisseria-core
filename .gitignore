@@ -1,5 +1,6 @@
 .DS_Store
 .idea/
+jeux-cherche-et-trouve/
 **/target/
 **/node_modules/
 **/dist/
