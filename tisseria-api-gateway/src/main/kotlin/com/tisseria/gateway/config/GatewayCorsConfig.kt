@@ -1,11 +1,5 @@
 package com.tisseria.gateway.config
 
-import jakarta.servlet.Filter
-import jakarta.servlet.FilterChain
-import jakarta.servlet.ServletRequest
-import jakarta.servlet.ServletResponse
-import jakarta.servlet.http.HttpServletResponse
-import jakarta.servlet.http.HttpServletResponseWrapper
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -21,25 +15,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 class GatewayCorsConfig {
 
   @Bean
-  fun gatewayCorsConfigurationSource(): CorsConfigurationSource {
-    val config =
-      CorsConfiguration().apply {
-        allowedOriginPatterns =
-          listOf(
-            "http://localhost:*",
-            "http://127.0.0.1:*",
-            "http://api.tisseria.com:*",
-            "https://api.tisseria.com:*",
-          )
-        allowedMethods = listOf("GET", "POST", "OPTIONS")
-        allowedHeaders = listOf("Authorization", "Content-Type", "Accept")
-        allowCredentials = true
-        maxAge = 3600
-      }
-    return UrlBasedCorsConfigurationSource().apply {
-      registerCorsConfiguration("/**", config)
+  fun gatewayCorsConfigurationSource(): CorsConfigurationSource =
+    UrlBasedCorsConfigurationSource().apply {
+      registerCorsConfiguration("/**", gatewayCorsConfiguration())
     }
-  }
 
   @Bean
   fun gatewayCorsFilterRegistration(
@@ -50,51 +29,35 @@ class GatewayCorsConfig {
       addUrlPatterns("/*")
     }
 
-  /** Évite les doubles en-têtes CORS quand la gateway proxifie l'IAM (qui a aussi CORS). */
-  @Bean
-  fun stripUpstreamCorsHeadersFilterRegistration(): FilterRegistrationBean<Filter> =
-    FilterRegistrationBean(
-      Filter { request: ServletRequest, response: ServletResponse, chain: FilterChain ->
-        val httpResponse = response as HttpServletResponse
-        val wrapped =
-          object : HttpServletResponseWrapper(httpResponse) {
-            private fun isCorsHeader(name: String): Boolean = name.startsWith("Access-Control-", ignoreCase = true)
-
-            override fun setHeader(name: String, value: String?) {
-              if (!isCorsHeader(name)) {
-                super.setHeader(name, value)
-              }
-            }
-
-            override fun addHeader(name: String, value: String?) {
-              if (!isCorsHeader(name)) {
-                super.addHeader(name, value)
-              }
-            }
-          }
-        chain.doFilter(request, wrapped)
-      },
-    ).apply {
-      order = Ordered.HIGHEST_PRECEDENCE + 10
-      addUrlPatterns("/auth/*", "/access/*")
-    }
-
   @Bean
   fun gatewayWebMvcCorsConfigurer(): WebMvcConfigurer =
     object : WebMvcConfigurer {
       override fun addCorsMappings(registry: CorsRegistry) {
+        val config = gatewayCorsConfiguration()
         registry
           .addMapping("/**")
-          .allowedOriginPatterns(
-            "http://localhost:*",
-            "http://127.0.0.1:*",
-            "http://api.tisseria.com:*",
-            "https://api.tisseria.com:*",
-          )
-          .allowedMethods("GET", "POST", "OPTIONS")
-          .allowedHeaders("Authorization", "Content-Type", "Accept")
+          .allowedOriginPatterns(*config.allowedOriginPatterns!!.toTypedArray())
+          .allowedMethods("*")
+          .allowedHeaders("*")
           .allowCredentials(true)
-          .maxAge(3600)
+          .allowPrivateNetwork(true)
+          .maxAge(config.maxAge!!)
       }
     }
 }
+
+private fun gatewayCorsConfiguration(): CorsConfiguration =
+  CorsConfiguration().apply {
+    allowedOriginPatterns =
+      listOf(
+        "http://localhost:*",
+        "http://127.0.0.1:*",
+        "http://api.tisseria.com:*",
+        "https://api.tisseria.com:*",
+      )
+    allowedMethods = listOf("*")
+    allowedHeaders = listOf("*")
+    allowCredentials = true
+    allowPrivateNetwork = true
+    maxAge = 3600
+  }
