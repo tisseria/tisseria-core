@@ -11,9 +11,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.web.cors.CorsConfiguration
-import org.springframework.web.cors.CorsConfigurationSource
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 @Configuration
 @EnableWebSecurity
@@ -35,7 +32,7 @@ class IamSecurityConfig {
     ): SecurityFilterChain =
         http
             .csrf { it.disable() }
-            .cors { it.configurationSource(iamCorsConfigurationSource()) }
+            .cors { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { auth ->
                 auth
@@ -73,18 +70,4 @@ class IamSecurityConfig {
             }
             .addFilterAfter(revokedSessionFilter, BearerTokenAuthenticationFilter::class.java)
             .build()
-
-    @Bean
-    fun iamCorsConfigurationSource(): CorsConfigurationSource {
-        val config = CorsConfiguration().apply {
-            allowedOriginPatterns = listOf("http://localhost:*", "http://127.0.0.1:*")
-            allowedMethods = listOf("GET", "POST", "OPTIONS")
-            allowedHeaders = listOf("Authorization", "Content-Type", "Accept")
-            allowCredentials = true
-            maxAge = 3600
-        }
-        return UrlBasedCorsConfigurationSource().apply {
-            registerCorsConfiguration("/**", config)
-        }
-    }
 }
