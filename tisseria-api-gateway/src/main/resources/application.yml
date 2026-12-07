@@ -36,26 +36,26 @@ spring:
             - id: tisseria-product-permissions
               uri: ${tisseria.gateway.services.products.tisseria}
               predicates:
-                - Host=api.tisseria.com
+                - "Host=api.tisseria.com,api.tisseria.com:*"
                 - Path=/v1/products/permissions
               filters:
                 - RewritePath=/v1/products/permissions, /api/v1/products/tisseria/permissions
             - id: escalia-product-permissions
               uri: ${tisseria.gateway.services.products.escalia}
               predicates:
-                - Host=escalia.api.tisseria.com
+                - "Host=escalia.api.tisseria.com,escalia.api.tisseria.com:*"
                 - Path=/v1/products/permissions
               filters:
                 - RewritePath=/v1/products/permissions, /api/v1/products/escalia/permissions
             - id: tisseria-product-api
               uri: ${tisseria.gateway.services.products.tisseria}
               predicates:
-                - Host=api.tisseria.com
+                - "Host=api.tisseria.com,api.tisseria.com:*"
                 - Path=/api/**
             - id: escalia-product-api
               uri: ${tisseria.gateway.services.products.escalia}
               predicates:
-                - Host=escalia.api.tisseria.com
+                - "Host=escalia.api.tisseria.com,escalia.api.tisseria.com:*"
                 - Path=/api/**
 
 tisseria:
