@@ -9,7 +9,11 @@ class InMemoryOutboxStore : OutboxStoreSpi {
 
   override fun pending(eventType: String, productId: String): List<OutboxMessage> =
     rows
-      .filter { it.eventType == eventType && it.productId == productId && it.publishedAt == null }
+      .filter { row ->
+        row.eventType == eventType &&
+          row.publishedAt == null &&
+          (productId.isBlank() || row.productId == productId)
+      }
       .sortedBy { it.id }
       .map { OutboxMessage(id = it.id, payload = it.payload) }
 

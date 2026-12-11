@@ -29,12 +29,15 @@ class MongoOutboxStore(
   }
 
   override fun pending(eventType: String, productId: String): List<OutboxMessage> {
-    val query =
-      Filters.and(
+    val clauses =
+      mutableListOf(
         Filters.eq("eventType", eventType),
-        Filters.eq("productId", productId),
         Filters.eq("publishedAt", null),
       )
+    if (productId.isNotBlank()) {
+      clauses.add(Filters.eq("productId", productId))
+    }
+    val query = Filters.and(clauses)
     return collection().find(query).sort(Sorts.ascending("_id")).map { document ->
       val id = document.getString("_id")
       val payload = document.getString("payload") ?: error("outbox row $id has no payload")

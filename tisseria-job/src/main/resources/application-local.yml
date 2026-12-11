@@ -1,4 +1,14 @@
+
 # mvn spring-boot:run -Dspring-boot.run.profiles=local
+# Kafka : docker compose dans tisseria-iam-service (port 9092).
+server.port: 8082
+
+logging:
+  level:
+    org.apache.kafka: WARN
+    org.apache.kafka.clients: WARN
+    org.apache.kafka.common: WARN
+
 tisseria:
   job:
     kafka:
@@ -7,7 +17,7 @@ tisseria:
       # Toutes les minutes, à la seconde 0.
       # Un passage encore en cours laisse passer le tick suivant.
       - name: access-invalidation-escalia
-        uri: mongodb://localhost:27017
+        uri: mongodb://localhost:27018/?directConnection=true
         database: tisseria-iam
         collection: outbox
         eventType: AccessContextInvalidated
@@ -15,4 +25,13 @@ tisseria:
         topic: tisseria.local.iam.escalia.events
         cron: "0 * * * * *"
         # Efface une ligne 7 jours après publishedAt. Une ligne sans date reste.
+        ttl: 7d
+      - name: catalog-permission-updated
+        uri: mongodb://localhost:27018/?directConnection=true
+        database: security-catalog
+        collection: outbox
+        eventType: CatalogPermissionUpdated
+        productId: ""
+        topic: tisseria.local.catalog.events
+        cron: "0 0 * * * *"
         ttl: 7d
