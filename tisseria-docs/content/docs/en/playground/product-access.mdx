@@ -1,0 +1,8 @@
+---
+title: Product access
+description: How a collaborator receives distinct product grants and contextual roles per customer.
+---
+
+One collaborator can hold different responsibilities depending on the product and customer they work in. Updating a row synchronizes both cross-product grant eligibility and the target membership's roles, then appends an `AccessContextInvalidated` outbox event. Nothing on this page calls the gateway, IAM, or the catalog. The contract is on [Public endpoints](/docs/iam?tab=access).
+
+<ProductAccessPlayground />

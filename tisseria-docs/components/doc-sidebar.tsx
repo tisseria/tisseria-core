@@ -5,15 +5,15 @@ import { normalizePathname } from '@/lib/services';
 import {
   BookOpen,
   ChevronRight,
-  Clock,
+  Workflow,
   Home,
-  Layers,
+  LibraryBig,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  ServerCog,
-  ShieldCheck,
-  Terminal,
+  Blocks,
+  Fingerprint,
+  FlaskConical,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -60,11 +60,11 @@ function matchesQuery(node: NavNode, query: string): boolean {
 }
 
 function quickRailIcon(url: string) {
-  if (url.includes('/iam')) return ShieldCheck;
-  if (url.includes('/job')) return Clock;
-  if (url.includes('/catalog')) return Layers;
-  if (url.includes('/playground')) return Terminal;
-  if (url.includes('/localhost') || url.includes('/terraform')) return ServerCog;
+  if (url.includes('/iam')) return Fingerprint;
+  if (url.includes('/job')) return Workflow;
+  if (url.includes('/catalog')) return LibraryBig;
+  if (url.includes('/playground')) return FlaskConical;
+  if (url.includes('/localhost') || url.includes('/terraform')) return Blocks;
   return BookOpen;
 }
 

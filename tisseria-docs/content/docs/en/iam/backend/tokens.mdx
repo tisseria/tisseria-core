@@ -19,7 +19,7 @@ The gateway issues the internal JWT later, when that same access token is presen
 
 When the access token is near expiry, `POST /auth/refresh` on the same host. The body is the username and the refresh token. Do not send the client secret. IAM calls Cognito and does not keep the refresh token. The response is a new `accessToken`. The product keeps its access context until `validUntil`: a new token does not change the rights.
 
-Switching tenant does not mint a token. Call `GET /access/context/me/{tenantId}` with the same human bearer. The response contains only that tenant. A missing membership is `403`.
+Switching tenant does not mint a token. Call `GET /access/context/me/{tenantId}` with the same human bearer. The response contains only that tenant. A missing membership is `403`. A valid Cognito token does not create a membership or an `OWNER` access context.
 
 `POST /auth/logout` with the human bearer revokes the Cognito session. The product then drops its local access context. The access token already signed stays acceptable until `exp`. A membership change publishes `AccessContextInvalidated` so the product drops the cache before `validUntil`. See [Access invalidation](/docs/iam/backend/invalidation).
 

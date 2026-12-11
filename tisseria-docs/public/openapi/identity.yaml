@@ -588,6 +588,10 @@ components:
         username:
           type: string
           nullable: true
+        membershipUsername:
+          type: string
+          nullable: true
+          description: Business username from the active account-opening membership of the authenticated product.
         productCode:
           type: string
           pattern: '^[a-z][a-z0-9_]{1,31}$'

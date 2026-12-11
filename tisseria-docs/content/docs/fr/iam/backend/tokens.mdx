@@ -19,7 +19,7 @@ La passerelle émet le JWT interne plus tard, lorsque ce même jeton d'accès es
 
 Lorsque le jeton d'accès approche de l'expiration, appelez `POST /auth/refresh` sur le même hôte. Le corps contient le nom d'utilisateur et le refresh token. N'envoyez pas le secret client. IAM appelle Cognito et ne conserve pas le refresh token. La réponse est un nouvel `accessToken`. Le produit garde son contexte d'accès jusqu'à `validUntil` : un nouveau jeton ne change pas les droits.
 
-Changer de tenant ne fabrique pas de jeton. Appelez `GET /access/context/me/{tenantId}` avec le même bearer humain. La réponse ne contient que ce tenant. Un membership absent donne `403`.
+Changer de tenant ne fabrique pas de jeton. Appelez `GET /access/context/me/{tenantId}` avec le même bearer humain. La réponse ne contient que ce tenant. Un membership absent donne `403`. Un jeton Cognito valide ne crée ni membership ni contexte `OWNER`.
 
 `POST /auth/logout` avec le bearer humain révoque la session Cognito. Le produit jette ensuite son contexte d'accès local. Le jeton d'accès déjà signé reste acceptable jusqu'à `exp`. Un changement de membership publie `AccessContextInvalidated` pour que le produit jette le cache avant `validUntil`. Voir [Invalidation d'accès](/fr/docs/iam/backend/invalidation).
 

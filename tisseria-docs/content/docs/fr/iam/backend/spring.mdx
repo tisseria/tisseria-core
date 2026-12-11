@@ -45,7 +45,7 @@ tisseria:
 
 </CodeTabs>
 
-La chaîne de filtres est sans session. `/actuator/health` et `/actuator/info` restent publics. `/api/v1/**` exige le JWT interne. Tout autre chemin est refusé. Passez le bean `JwtDecoder` enregistré par la bibliothèque.
+La chaîne de filtres est sans session. `/actuator/health`, `/actuator/info` et l’ACL produit publiée (`GET /api/v1/products`, `GET /api/v1/products/*/permissions`) restent publics pour qu’IAM les lise sans JWT utilisateur. Les autres chemins `/api/v1/**` exigent le JWT interne. Tout autre chemin est refusé. Passez le bean `JwtDecoder` enregistré par la bibliothèque.
 
 <CodeTabs labels={['Kotlin', 'Java']}>
 
@@ -58,6 +58,7 @@ fun catalogSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): Secu
         .authorizeHttpRequests { auth ->
             auth
                 .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*/permissions").permitAll()
                 .requestMatchers("/api/v1/**").authenticated()
                 .anyRequest().denyAll()
         }
@@ -75,6 +76,7 @@ SecurityFilterChain catalogSecurityFilterChain(HttpSecurity http, JwtDecoder jwt
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*/permissions").permitAll()
             .requestMatchers("/api/v1/**").authenticated()
             .anyRequest().denyAll())
         .oauth2ResourceServer(oauth -> oauth

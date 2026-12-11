@@ -1,4 +1,4 @@
 {
   "title": "Playground",
-  "pages": ["registration", "sign-in", "call-escalia", "roles", "invalidation", "job"]
+  "pages": ["registration", "sign-in", "call-escalia", "product-access", "roles", "invalidation", "job"]
 }

@@ -16,10 +16,12 @@ A product is not a row in a database. Register it in the order below. IAM reads 
   <li>
     <h2>Secrets</h2>
     <p>Put the human client secret and the machine client secret in the secret store. They never go in Git, and they never go in a database.</p>
-    <p>The names below are the ones used today for the product <code>tisseria</code>. They are an example. They will change.</p>
+    <p>The name is the product code in uppercase, followed by <code>_HUMAN_CLIENT_SECRET</code> or <code>_MACHINE_CLIENT_SECRET</code>.</p>
     <ul>
-      <li><code>TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET</code></li>
-      <li><code>TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET</code></li>
+      <li><code>TISSERIA_HUMAN_CLIENT_SECRET</code></li>
+      <li><code>TISSERIA_MACHINE_CLIENT_SECRET</code></li>
+      <li><code>ESCALIA_HUMAN_CLIENT_SECRET</code></li>
+      <li><code>ESCALIA_MACHINE_CLIENT_SECRET</code></li>
     </ul>
   </li>
   <li>
@@ -32,11 +34,11 @@ A product is not a row in a database. Register it in the order below. IAM reads 
       human-clients:
         <human-client-id>: docflow
       human-client-secrets:
-        <human-client-id>: \${TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET:}
+        <human-client-id>: \${DOCFLOW_HUMAN_CLIENT_SECRET:}
       machine-clients:
         <machine-client-id>: docflow
       machine-client-secrets:
-        <machine-client-id>: \${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
+        <machine-client-id>: \${DOCFLOW_MACHINE_CLIENT_SECRET:}
       machine-client-scopes:
         <machine-client-id>: tisseria-iam/authentication`}</code></pre>
   </li>

@@ -15,7 +15,139 @@ servers:
     description: Local gateway, product escalia
 tags:
   - name: EffectiveAccess
+  - name: Product Grants
 paths:
+  /access/grants/{sourceProductId}/{subject}/{targetProductId}:
+    parameters:
+      - {name: sourceProductId, in: path, required: true, schema: {type: string}}
+      - {name: subject, in: path, required: true, schema: {type: string}}
+      - {name: targetProductId, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [Product Grants]
+      operationId: getProductGrant
+      summary: Read the explicit grant for one product and subject
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Current grant, or an empty tenant selection if none exists
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductGrant'}
+        '403': {description: Outside the caller's grant administration scope}
+    put:
+      tags: [Product Grants]
+      operationId: replaceProductGrant
+      summary: Replace the entire explicit grant for one product and subject
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductGrant'}
+      responses:
+        '200':
+          description: Saved grant
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductGrant'}
+        '400': {description: Invalid grant}
+        '403': {description: Outside the caller's grant administration scope}
+        '409': {description: Concurrent update; reload before retrying}
+  /access/grant-decisions/{targetProductId}:
+    get:
+      tags: [Product Grants]
+      operationId: getMyProductGrantDecision
+      summary: Check the current human's cross-product eligibility without conferring permissions
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: targetProductId, in: path, required: true, schema: {type: string}}
+        - {name: tenantId, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Current uncached grant decision
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductGrantDecision'}
+        '403': {description: Not an eligible human caller}
+  /tenants/{tenantId}/collaborators/{subject}/product-access:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string}}
+      - {name: subject, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [Product Grants]
+      operationId: getCollaboratorProductAccess
+      summary: Read a collaborator's product access and contextual roles across products and tenants
+      description: |
+        Requires cross-product-global-grants-manage (all registered products and tenants)
+        or cross-product-tenant-grants-manage (current product and tenant only).
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Collaborator product access matrix
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollaboratorProductAccessResponse'}
+        '403': {description: Outside the caller's grant administration scope}
+  /tenants/{tenantId}/collaborators/{subject}/product-access/{targetProductId}/tenants/{targetTenantId}:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string}}
+      - {name: subject, in: path, required: true, schema: {type: string}}
+      - {name: targetProductId, in: path, required: true, schema: {type: string}}
+      - {name: targetTenantId, in: path, required: true, schema: {type: string}}
+    put:
+      tags: [Product Grants]
+      operationId: updateCollaboratorTenantAccess
+      summary: Update a collaborator's access and contextual roles for one product and tenant
+      description: |
+        Synchronizes both cross-product grant eligibility (for foreign target products)
+        and the target product/tenant membership with its contextual roles, then appends
+        an AccessContextInvalidated outbox event.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateCollaboratorTenantAccessRequest'}
+      responses:
+        '200':
+          description: Updated collaborator product access matrix
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollaboratorProductAccessResponse'}
+        '400': {description: "Invalid target product, tenant, or role selection"}
+        '403': {description: Outside the caller's grant administration scope}
+        '409': {description: Concurrent update or principal protection conflict}
+  /tenants/{tenantId}/products/{targetProductId}/roles:
+    get:
+      tags: [Product Grants]
+      operationId: listTargetProductRoles
+      summary: List the roles of a named product
+      description: |
+        Returns the roles stored for targetProductId. Used when an administrator
+        working on one product assigns a role on another product.
+        The tenant is the caller's authority. The roles are not those of the caller's product.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: tenantId, in: path, required: true, schema: {type: string, minLength: 1}}
+        - {name: targetProductId, in: path, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        '200':
+          description: Roles of the target product
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TargetProductRoleListResponse'}
+        '400': {description: Unknown target product}
+        '403': {description: Outside the caller's grant administration scope}
   /access/context/me/{tenantId}:
     get:
       tags: [EffectiveAccess]
@@ -48,8 +180,7 @@ paths:
               example:
                 productId: tisseria
                 tenantId: tenant_1
-                userId: 550e8400-e29b-41d4-a716-446655440000
-                membershipId: mem_1
+                membershipId: 550e8400-e29b-41d4-a716-446655440000
                 roles:
                   - member
                 effectivePermissions:
@@ -64,18 +195,18 @@ paths:
           description: Caller, product, or membership not authorized
         '503':
           description: Required dependency unavailable
-  /access/context/users/{userId}/{tenantId}:
+  /access/context/memberships/{membershipId}/{tenantId}:
     get:
       tags: [EffectiveAccess]
-      operationId: getUserAccessContext
-      summary: Access context of a user, for a machine caller
+      operationId: getMembershipAccessContext
+      summary: Access context of a membership, for a machine caller
       description: |
-        Authorized backend resolving an explicit user.
+        Authorized backend resolving an explicit membership (internal id).
         Requires the access-context.resolve scope.
       security:
         - bearerAuth: []
       parameters:
-        - name: userId
+        - name: membershipId
           in: path
           required: true
           schema:
@@ -104,8 +235,7 @@ paths:
               example:
                 productId: tisseria
                 tenantId: tenant_1
-                userId: 550e8400-e29b-41d4-a716-446655440000
-                membershipId: mem_1
+                membershipId: 550e8400-e29b-41d4-a716-446655440000
                 roles:
                   - member
                 effectivePermissions:
@@ -127,12 +257,102 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    ProductGrant:
+      type: object
+      required: [productGlobal, tenantIds]
+      properties:
+        productGlobal:
+          type: boolean
+          description: Includes all current and future tenants. Requires an empty tenantIds array.
+        tenantIds:
+          type: array
+          maxItems: 1000
+          items: {type: string, minLength: 1, maxLength: 256}
+          description: Explicit named tenants only, without duplicates. Empty with productGlobal false revokes access.
+    ProductGrantDecision:
+      type: object
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+    CollaboratorProductAccessResponse:
+      type: object
+      required: [sourceProductId, subject, summary, products]
+      properties:
+        sourceProductId: {type: string, example: tisseria}
+        subject: {type: string}
+        summary:
+          $ref: '#/components/schemas/CollaboratorProductAccessSummary'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorProductEntry'
+    CollaboratorProductAccessSummary:
+      type: object
+      required: [accessibleProducts, authorizedTenants, assignedRoles]
+      properties:
+        accessibleProducts: {type: integer, example: 2}
+        authorizedTenants: {type: integer, example: 3}
+        assignedRoles: {type: integer, example: 4}
+    CollaboratorProductEntry:
+      type: object
+      required: [productId, displayName, productGlobal, accessibleTenantCount, totalTenantCount, availableRoles, tenants]
+      properties:
+        productId: {type: string, example: escalia}
+        displayName: {type: string, example: Escalia}
+        productGlobal: {type: boolean}
+        accessibleTenantCount: {type: integer, example: 2}
+        totalTenantCount: {type: integer, example: 3}
+        availableRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorRoleOption'
+        tenants:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorTenantAccess'
+    CollaboratorRoleOption:
+      type: object
+      required: [code, name]
+      properties:
+        code: {type: string, example: MANAGER}
+        name: {type: string, example: Gestionnaire}
+    TargetProductRoleListResponse:
+      type: object
+      required: [productId, roles]
+      properties:
+        productId: {type: string, example: escalia}
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorRoleOption'
+    CollaboratorTenantAccess:
+      type: object
+      required: [tenantId, enabled, roles]
+      properties:
+        tenantId: {type: string, example: gestion-horizon}
+        enabled: {type: boolean}
+        membershipId:
+          type: string
+          nullable: true
+        membershipState:
+          type: string
+          nullable: true
+        roles:
+          type: array
+          items: {type: string}
+    UpdateCollaboratorTenantAccessRequest:
+      type: object
+      required: [enabled, roles]
+      properties:
+        enabled: {type: boolean}
+        roles:
+          type: array
+          items: {type: string}
     AccessContextResponse:
       type: object
       required:
         - productId
         - tenantId
-        - userId
         - membershipId
         - roles
         - effectivePermissions
@@ -144,10 +364,9 @@ components:
           example: escalia
         tenantId:
           type: string
-        userId:
-          type: string
         membershipId:
           type: string
+          description: Internal Tisseria membership id (also carried as user_id on internal JWTs).
         roles:
           type: array
           items:

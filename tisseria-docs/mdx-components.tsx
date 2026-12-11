@@ -6,6 +6,7 @@ import { EndpointBrowser } from '@/components/endpoint-browser';
 import { IamPlayground } from '@/components/iam-playground';
 import { InvalidationPlayground } from '@/components/invalidation-playground';
 import { RolesPlayground } from '@/components/roles-playground';
+import { ProductAccessPlayground } from '@/components/product-access-playground';
 import { JobPlayground } from '@/components/job-playground';
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import type { MDXComponents } from 'mdx/types';
@@ -21,6 +22,7 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     IamPlayground,
     InvalidationPlayground,
     RolesPlayground,
+    ProductAccessPlayground,
     JobPlayground,
     ...components,
   };

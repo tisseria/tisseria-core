@@ -1,0 +1,2 @@
+# UI V1.3
+Based on the consolidated V1.2 sources. Navigation, switcher, semantic icons, explicit text colors and theme gradients revised. Existing API contracts and documentation content retained. Backoffice client context moved to Settings; product list remains preview-only for non-connected products. No RBAC inheritance introduced. Build, dependency resolution and visual browser acceptance remain to be performed locally.

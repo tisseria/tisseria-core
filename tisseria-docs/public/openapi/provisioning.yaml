@@ -83,10 +83,12 @@ components:
           example: usr-marie
         tenantId:
           type: string
-          example: tnt-marie
+          description: Customer public code (TXXX-XXXX-XXX).
+          example: T3NP-4WQ7-K2H
         membershipId:
           type: string
-          example: mbr-marie
+          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX).
+          example: M7K2-9H3P-4WQ
         role:
           type: string
           example: OWNER

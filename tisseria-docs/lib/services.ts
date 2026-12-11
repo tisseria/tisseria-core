@@ -71,6 +71,7 @@ export const SERVICES: ServiceEntry[] = [
       { href: '/docs/playground/registration', en: 'Registration', fr: 'Enregistrement' },
       { href: '/docs/playground/sign-in', en: 'Sign in', fr: 'Connexion' },
       { href: '/docs/playground/call-escalia', en: 'Call Escalia', fr: 'Appeler Escalia' },
+      { href: '/docs/playground/product-access', en: 'Product access', fr: 'Accès aux produits' },
       { href: '/docs/playground/roles', en: 'Roles', fr: 'Rôles' },
     ],
   },

@@ -44,8 +44,10 @@ Le script n'écrase pas une clé déjà présente. Un autre chemin se règle ave
 | `TISSERIA_INTERNAL_JWT_ISSUER` | Passerelle et chaque service produit | `https://identity.tisseria.local` |
 | `TISSERIA_INTERNAL_JWT_JWKS_URI` | Services produit | `http://api.tisseria.com:8888/.well-known/jwks.json` |
 | `TISSERIA_INTERNAL_JWT_ACCESS_TTL` | Passerelle | `900` |
-| `TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET` | IAM | le secret du client humain, uniquement sur cette machine |
-| `TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET` | IAM et la passerelle | le même secret du client machine, uniquement sur cette machine |
+| `TISSERIA_HUMAN_CLIENT_SECRET` | IAM | le secret du client humain Tisseria, uniquement sur cette machine |
+| `TISSERIA_MACHINE_CLIENT_SECRET` | IAM et la passerelle | le secret du client machine Tisseria, uniquement sur cette machine |
+| `ESCALIA_HUMAN_CLIENT_SECRET` | IAM | le secret du client humain Escalia, uniquement sur cette machine |
+| `ESCALIA_MACHINE_CLIENT_SECRET` | IAM | le secret du client machine Escalia, uniquement sur cette machine |
 
 Les deux secrets viennent de Cognito. La passerelle ne les génère pas, et ils ne sont pas versionnés.
 

@@ -16,6 +16,25 @@ servers:
 tags:
   - name: ProductCatalog
 paths:
+  /v1/products:
+    get:
+      tags: [ProductCatalog]
+      operationId: listProducts
+      summary: List registered product catalogs
+      description: Available on the Tisseria gateway host. Product discovery does not grant product eligibility or permissions.
+      responses:
+        '200':
+          description: Registered product codes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productCodes]
+                properties:
+                  productCodes:
+                    type: array
+                    items:
+                      type: string
   /v1/products/permissions:
     get:
       tags: [ProductCatalog]

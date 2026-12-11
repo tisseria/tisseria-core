@@ -4,15 +4,18 @@ import { localePrefix } from '@/lib/i18n';
 import { SERVICES, activeServiceId, normalizePathname, stripLocale, type ServiceId } from '@/lib/services';
 import {
   ArrowRight,
-  Clock,
-  Layers,
+  Languages,
+  Check,
+  ChevronDown,
+  Workflow,
+  LibraryBig,
   Menu,
   Moon,
   Search,
-  ServerCog,
-  ShieldCheck,
+  Blocks,
+  Fingerprint,
   Sun,
-  Terminal,
+  FlaskConical,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -31,15 +34,15 @@ const NAV_LINKS = [
 function serviceIcon(id: ServiceId) {
   switch (id) {
     case 'iam':
-      return ShieldCheck;
+      return Fingerprint;
     case 'job':
-      return Clock;
+      return Workflow;
     case 'catalog':
-      return Layers;
+      return LibraryBig;
     case 'playground':
-      return Terminal;
+      return FlaskConical;
     case 'platform':
-      return ServerCog;
+      return Blocks;
   }
 }
 
@@ -139,6 +142,7 @@ export function DevelopersHeader({ lang }: { lang: string }) {
                   <span key={i} />
                 ))}
               </span>
+              <span className="launcher-current">{SERVICES.find(s=>s.id===currentService)?.[isFr?"nameFr":"nameEn"] ?? (isFr?"Services":"Services")}</span><ChevronDown size={12}/>
             </button>
       {servicesOpen ? (
         <div
@@ -210,7 +214,7 @@ export function DevelopersHeader({ lang }: { lang: string }) {
                         <span className="service-card-title">
                           <strong>{isFr ? service.nameFr : service.nameEn}</strong>
                           {isCurrent ? (
-                            <span className="service-active-badge">{isFr ? 'Actif' : 'Active'}</span>
+                            <span className="service-active-badge"><Check size={14} aria-label={isFr ? 'Actif' : 'Active'}/></span>
                           ) : null}
                         </span>
                         <span className="service-card-desc">
@@ -262,7 +266,7 @@ export function DevelopersHeader({ lang }: { lang: string }) {
             aria-label={isFr ? 'Switch to English' : 'Passer en français'}
             title={isFr ? 'Switch to English' : 'Passer en français'}
           >
-            {isFr ? 'FR' : 'EN'}
+            <Languages size={17}/> <span>{isFr ? 'FR' : 'EN'}</span>
           </Link>
 
           <button

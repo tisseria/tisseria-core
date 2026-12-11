@@ -45,7 +45,7 @@ tisseria:
 
 </CodeTabs>
 
-The filter chain is stateless. `/actuator/health` and `/actuator/info` stay public. `/api/v1/**` requires the internal JWT. Every other path is denied. Pass the `JwtDecoder` bean registered by the library.
+The filter chain is stateless. `/actuator/health`, `/actuator/info`, and the published product ACL (`GET /api/v1/products`, `GET /api/v1/products/*/permissions`) stay public so IAM can read them without a user JWT. Other `/api/v1/**` paths require the internal JWT. Every other path is denied. Pass the `JwtDecoder` bean registered by the library.
 
 <CodeTabs labels={['Kotlin', 'Java']}>
 
@@ -58,6 +58,7 @@ fun catalogSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): Secu
         .authorizeHttpRequests { auth ->
             auth
                 .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*/permissions").permitAll()
                 .requestMatchers("/api/v1/**").authenticated()
                 .anyRequest().denyAll()
         }
@@ -75,6 +76,7 @@ SecurityFilterChain catalogSecurityFilterChain(HttpSecurity http, JwtDecoder jwt
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*/permissions").permitAll()
             .requestMatchers("/api/v1/**").authenticated()
             .anyRequest().denyAll())
         .oauth2ResourceServer(oauth -> oauth

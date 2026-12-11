@@ -16,10 +16,12 @@ Un produit n'est pas une ligne en base. Enregistrez-le dans l'ordre ci-dessous. 
   <li>
     <h2>Secrets</h2>
     <p>Placez le secret du client humain et le secret du client machine dans le coffre. Ils ne vont ni dans Git, ni dans une base.</p>
-    <p>Les noms ci-dessous sont ceux utilisés aujourd'hui pour le produit <code>tisseria</code>. C'est un exemple. Ils changeront.</p>
+    <p>Le nom est le code produit en majuscules, suivi de <code>_HUMAN_CLIENT_SECRET</code> ou <code>_MACHINE_CLIENT_SECRET</code>.</p>
     <ul>
-      <li><code>TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET</code></li>
-      <li><code>TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET</code></li>
+      <li><code>TISSERIA_HUMAN_CLIENT_SECRET</code></li>
+      <li><code>TISSERIA_MACHINE_CLIENT_SECRET</code></li>
+      <li><code>ESCALIA_HUMAN_CLIENT_SECRET</code></li>
+      <li><code>ESCALIA_MACHINE_CLIENT_SECRET</code></li>
     </ul>
   </li>
   <li>
@@ -32,11 +34,11 @@ Un produit n'est pas une ligne en base. Enregistrez-le dans l'ordre ci-dessous. 
       human-clients:
         <human-client-id>: docflow
       human-client-secrets:
-        <human-client-id>: \${TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET:}
+        <human-client-id>: \${DOCFLOW_HUMAN_CLIENT_SECRET:}
       machine-clients:
         <machine-client-id>: docflow
       machine-client-secrets:
-        <machine-client-id>: \${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
+        <machine-client-id>: \${DOCFLOW_MACHINE_CLIENT_SECRET:}
       machine-client-scopes:
         <machine-client-id>: tisseria-iam/authentication`}</code></pre>
   </li>

@@ -1,0 +1,8 @@
+---
+title: Accès aux produits
+description: Comment un collaborateur reçoit des accès produits et des rôles contextualisés par client.
+---
+
+Un même collaborateur peut porter des responsabilités différentes selon le produit et l’entreprise dans laquelle il intervient. Mettre à jour une ligne synchronise l’éligibilité inter-produits (`ProductGrant`) et les rôles du membership cible, puis écrit un événement `AccessContextInvalidated` dans l’outbox. Rien sur cette page n’appelle la passerelle, IAM ou le catalogue. Le contrat est sur [Points d’accès publics](/fr/docs/iam?tab=access).
+
+<ProductAccessPlayground />

@@ -235,6 +235,10 @@ components:
           type: string
         userId:
           type: string
+          description: Tisseria user id (UUID). Not the Mongo document id.
+        externalId:
+          type: string
+          description: Cognito subject. One external id can hold one membership per product.
         roles:
           type: array
           items:

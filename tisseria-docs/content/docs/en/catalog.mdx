@@ -4,3 +4,5 @@ description: ACL permissions published for the product selected by the host.
 ---
 
 <EndpointBrowser groups={[{ id: "catalog", label: "Catalog", spec: "/openapi/catalog.yaml" }]} />
+
+Each product declares a default role `OWNER`. On startup the catalog writes `CatalogPermissionUpdated` to database `security-catalog`, collection `outbox`. The payload is an empty string. `tisseria-job` republishes that signal once an hour. IAM consumes it and reconciles `OWNER` permissions: add missing codes, remove codes that are gone, and leave an existing permission unchanged.
