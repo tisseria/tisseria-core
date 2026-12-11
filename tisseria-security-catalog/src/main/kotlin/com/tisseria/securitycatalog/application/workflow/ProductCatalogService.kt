@@ -11,6 +11,7 @@ class ProductCatalogService(
     private val repository: ProductCatalogRepositorySpi,
     private val permissionsResultConverter: ProductCatalogToPermissionsResultConverter,
 ) : ProductCatalogApi {
+    override fun listProductCodes(): List<String> = repository.listProductCodes().distinct().sorted()
 
     override fun getPermissions(query: GetProductPermissions): ProductPermissionsResult {
         val normalized = query.productCode.trim().lowercase()

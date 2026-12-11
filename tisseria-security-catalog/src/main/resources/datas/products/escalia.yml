@@ -2,7 +2,8 @@
 # CAUTION: permissions listées ici = source catalogue produit ; garder cohérence avec IAM / menus.
 productCode: escalia
 displayName: Escalia
-catalogVersion: "1.0.2"
+catalogVersion: "1.0.4"
+defaultRole: OWNER
 schemaVersion: "1.0"
 commercialBindings:
   ocr-execute: OCR
@@ -10,6 +11,10 @@ commercialBindings:
 modules:
   - module: administration
     subModules:
+      - id: administration::product-grants
+        name: Product grants
+        permissions:
+          - cross-product-tenant-grants-manage
       - id: administration::memberships
         name: Memberships
         permissions:

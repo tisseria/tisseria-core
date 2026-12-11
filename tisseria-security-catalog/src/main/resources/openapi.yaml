@@ -16,6 +16,19 @@ tags:
   - name: ProductCatalog
     description: Catalogues produits et permissions ACL
 paths:
+  /api/v1/products:
+    get:
+      tags: [ProductCatalog]
+      operationId: listProducts
+      summary: List registered product catalogs
+      description: Product discovery only. Inclusion does not grant product eligibility or permissions.
+      responses:
+        '200':
+          description: Registered product codes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductIndexResponse'
   /api/v1/products/{productCode}/permissions:
     get:
       tags: [ProductCatalog]
@@ -79,6 +92,14 @@ components:
           schema:
             $ref: '#/components/schemas/CatalogError'
   schemas:
+    ProductIndexResponse:
+      type: object
+      required: [productCodes]
+      properties:
+        productCodes:
+          type: array
+          items:
+            type: string
     ProductPermissionsResponse:
       type: object
       required:

@@ -13,5 +13,7 @@ class InMemoryProductCatalogRepository : ProductCatalogRepositorySpi {
     override fun findByProductCode(productCode: String): ProductCatalog? =
         store[productCode.lowercase()]
 
+    override fun listProductCodes(): List<String> = store.keys.sorted()
+
     fun clear() = store.clear()
 }

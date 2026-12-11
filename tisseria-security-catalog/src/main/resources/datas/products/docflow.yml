@@ -1,12 +1,17 @@
 productCode: docflow
 displayName: DocFlow
-catalogVersion: "1.0.2"
+catalogVersion: "1.0.4"
+defaultRole: OWNER
 schemaVersion: "1.0"
 commercialBindings:
   documents-extract: EXTRACTION
 modules:
   - module: administration
     subModules:
+      - id: administration::product-grants
+        name: Product grants
+        permissions:
+          - cross-product-tenant-grants-manage
       - id: administration::memberships
         name: Memberships
         permissions:

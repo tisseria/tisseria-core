@@ -2,7 +2,6 @@ package com.tisseria.securitycatalog.infra.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.core.env.Environment
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
@@ -18,16 +17,14 @@ class CatalogSecurityConfig {
     fun catalogSecurityFilterChain(
         http: HttpSecurity,
         jwtDecoder: JwtDecoder,
-        environment: Environment,
     ): SecurityFilterChain =
         http
             .csrf { it.disable() }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { auth ->
                 auth.requestMatchers("/actuator/health", "/actuator/info").permitAll()
-                if (environment.matchesProfiles("local")) {
-                    auth.requestMatchers(HttpMethod.GET, "/api/v1/products/*/permissions").permitAll()
-                }
+                // Published ACL: IAM reads this server-to-server without a user JWT.
+                auth.requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/*/permissions").permitAll()
                 auth.requestMatchers("/api/v1/**").authenticated().anyRequest().denyAll()
             }
             .oauth2ResourceServer { oauth ->

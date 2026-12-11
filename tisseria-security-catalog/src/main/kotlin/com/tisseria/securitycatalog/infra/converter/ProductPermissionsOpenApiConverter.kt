@@ -4,10 +4,14 @@ import com.tisseria.securitycatalog.domain.api.result.ProductPermissionsResult
 import com.tisseria.securitycatalog.generated.model.PermissionAction
 import com.tisseria.securitycatalog.generated.model.PermissionEntry as ApiPermissionEntry
 import com.tisseria.securitycatalog.generated.model.ProductPermissionsResponse
+import com.tisseria.securitycatalog.generated.model.ProductIndexResponse
 import org.springframework.stereotype.Component
 
 @Component
 class ProductPermissionsOpenApiConverter {
+
+    fun convertIndex(productCodes: List<String>): ProductIndexResponse =
+        ProductIndexResponse(productCodes = productCodes)
 
     fun convert(result: ProductPermissionsResult): ProductPermissionsResponse =
         ProductPermissionsResponse(

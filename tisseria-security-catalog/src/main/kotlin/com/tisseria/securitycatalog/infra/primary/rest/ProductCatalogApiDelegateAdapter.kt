@@ -3,6 +3,7 @@ package com.tisseria.securitycatalog.infra.primary.rest
 import com.tisseria.securitycatalog.domain.api.ProductCatalogApi
 import com.tisseria.securitycatalog.domain.api.query.GetProductPermissions
 import com.tisseria.securitycatalog.generated.api.ProductCatalogApiDelegate
+import com.tisseria.securitycatalog.generated.model.ProductIndexResponse
 import com.tisseria.securitycatalog.generated.model.ProductPermissionsResponse
 import com.tisseria.securitycatalog.infra.converter.ProductPermissionsOpenApiConverter
 import org.springframework.http.ResponseEntity
@@ -19,6 +20,9 @@ class ProductCatalogApiDelegateAdapter(
     @Value("\${tisseria.security.debug.log-token:false}")
     private val logToken: Boolean,
 ) : ProductCatalogApiDelegate {
+
+    override fun listProducts(): ResponseEntity<ProductIndexResponse> =
+        ResponseEntity.ok(openApiConverter.convertIndex(catalogApi.listProductCodes()))
 
     override fun getProductPermissions(productCode: String): ResponseEntity<ProductPermissionsResponse> {
         val authentication = SecurityContextHolder.getContext().authentication

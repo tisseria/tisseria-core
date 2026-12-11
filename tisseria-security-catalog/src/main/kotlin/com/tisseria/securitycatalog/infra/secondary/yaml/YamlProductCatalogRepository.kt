@@ -19,6 +19,9 @@ class YamlProductCatalogRepository(
     private val yaml = Yaml()
     private val cache = mutableMapOf<String, ProductCatalog>()
 
+    override fun listProductCodes(): List<String> =
+        KNOWN_PRODUCTS.filter { findByProductCode(it) != null }
+
     override fun findByProductCode(productCode: String): ProductCatalog? {
         val code = productCode.lowercase()
         cache[code]?.let { return it }
@@ -65,5 +68,6 @@ class YamlProductCatalogRepository(
 
     companion object {
         const val PRODUCTS_BASE = "datas/products"
+        private val KNOWN_PRODUCTS = listOf("tisseria", "escalia", "docflow")
     }
 }

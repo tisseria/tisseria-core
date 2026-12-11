@@ -8,3 +8,8 @@ tisseria:
       mode: tisseria-internal
       issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
       jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
+  catalog:
+    outbox:
+      uri: mongodb://localhost:27018/?directConnection=true
+      database: security-catalog
+      collection: outbox
