@@ -39,7 +39,12 @@ class GatewayIamAccountClient(
               "email" to account.email,
               "password" to account.password,
               "consumerReference" to account.consumerReference,
-            ),
+            ) + listOfNotNull(
+              account.membershipUsername?.let { "membershipUsername" to it },
+              account.firstName?.let { "firstName" to it },
+              account.lastName?.let { "lastName" to it },
+              account.phoneNumber?.let { "phoneNumber" to it },
+            ).toMap(),
           ),
         bearer = token,
       )
@@ -50,7 +55,6 @@ class GatewayIamAccountClient(
       )
     }
     return OpenedAccount(
-      userId = required(response.body(), "userId"),
       tenantId = required(response.body(), "tenantId"),
       membershipId = required(response.body(), "membershipId"),
       role = required(response.body(), "role"),

@@ -23,6 +23,7 @@ data class TisseriaSecurityProperties(
       val enabled: Boolean = false,
       val issuerUri: String = "",
       val signingPrivateKeyPem: String = "",
+      val signingPrivateKeyBase64: String = "",
       val signingPrivateKeyLocation: String = "",
       val accessTtlSeconds: Long = 900,
       val keyId: String = "tisseria-internal-1",
@@ -30,7 +31,11 @@ data class TisseriaSecurityProperties(
       fun ready(): Boolean =
         enabled &&
           issuerUri.isNotBlank() &&
-          (signingPrivateKeyPem.isNotBlank() || signingPrivateKeyLocation.isNotBlank())
+          (
+            signingPrivateKeyPem.isNotBlank() ||
+              signingPrivateKeyBase64.isNotBlank() ||
+              signingPrivateKeyLocation.isNotBlank()
+            )
     }
 
     fun decoderReady(): Boolean = issuerUri.isNotBlank() && jwkSetUri.isNotBlank()

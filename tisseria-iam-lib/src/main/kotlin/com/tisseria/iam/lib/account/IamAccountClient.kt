@@ -9,13 +9,16 @@ class OpenAccount(
   val email: String,
   val password: String,
   val consumerReference: String,
+  val membershipUsername: String? = null,
+  val firstName: String? = null,
+  val lastName: String? = null,
+  val phoneNumber: String? = null,
 ) {
   override fun toString(): String =
     "OpenAccount(username=$username, email=$email, consumerReference=$consumerReference)"
 }
 
 data class OpenedAccount(
-  val userId: String,
   val tenantId: String,
   val membershipId: String,
   val role: String,

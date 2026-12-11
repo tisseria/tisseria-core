@@ -24,6 +24,53 @@ class SigningPrivateKeyLoaderTest {
   }
 
   @Test
+  fun `resolves parent local-secrets when cwd is a module directory`(@TempDir tempDir: Path) {
+    val pem = generateRsaPrivatePem()
+    val secretsDir = tempDir.resolve(".local-secrets")
+    Files.createDirectories(secretsDir)
+    val keyName = "loader-test-only.pem"
+    Files.writeString(secretsDir.resolve(keyName), pem)
+    val moduleDir = tempDir.resolve("tisseria-api-gateway")
+    Files.createDirectories(moduleDir)
+    val previous = System.getProperty("user.dir")
+    try {
+      System.setProperty("user.dir", moduleDir.toAbsolutePath().toString())
+      val resolved =
+        SigningPrivateKeyLoader.resolve(
+          pem = "",
+          location = "file:../.local-secrets/$keyName",
+        )
+      assertThat(resolved).isEqualTo(pem.trim())
+    } finally {
+      System.setProperty("user.dir", previous)
+    }
+  }
+
+  @Test
+  fun `base64 pkcs8 produces a mintable pem`() {
+    val pem = generateRsaPrivatePem()
+    val der =
+      pem
+        .lineSequence()
+        .filter { !it.startsWith("-----") }
+        .joinToString("")
+    val resolved =
+      SigningPrivateKeyLoader.resolve(
+        pem = "",
+        base64Pkcs8 = der,
+        location = "",
+      )
+    val encoder =
+      TisseriaInternalJwtEncoder.create(
+        issuer = "https://issuer.test",
+        signingPrivateKeyPem = resolved,
+        accessTtlSeconds = 60,
+        keyId = "k1",
+      )
+    assertThat(encoder.publicJwkSetJson()).contains("\"kid\":\"k1\"")
+  }
+
+  @Test
   fun `loads pem from file location`(@TempDir tempDir: Path) {
     val pem = generateRsaPrivatePem()
     val keyFile = tempDir.resolve("key.pem")

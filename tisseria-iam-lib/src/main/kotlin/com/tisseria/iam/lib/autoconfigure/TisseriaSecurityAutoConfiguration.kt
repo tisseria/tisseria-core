@@ -3,13 +3,12 @@ package com.tisseria.iam.lib.autoconfigure
 import com.tisseria.iam.lib.account.GatewayIamAccountClient
 import com.tisseria.iam.lib.account.IamAccountClient
 import com.tisseria.iam.lib.authz.EffectivePermissionChecker
-import com.tisseria.iam.lib.authz.RequireEffectivePermissionsAspect
+import com.tisseria.iam.lib.authz.EffectivePermissionsAspect
 import com.tisseria.iam.lib.config.TisseriaSecurityProperties
 import com.tisseria.iam.lib.jwt.SigningPrivateKeyLoader
 import com.tisseria.iam.lib.jwt.TisseriaInternalJwtEncoder
 import com.tisseria.iam.lib.jwt.TisseriaJwtDecoderBuilder
 import org.springframework.boot.autoconfigure.AutoConfiguration
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -32,10 +31,9 @@ class TisseriaSecurityAutoConfiguration {
     GatewayIamAccountClient(properties.account.gatewayBaseUrl)
 
   @Bean
-  @ConditionalOnBean(EffectivePermissionChecker::class)
-  fun requireEffectivePermissionsAspect(
-    checker: EffectivePermissionChecker,
-  ): RequireEffectivePermissionsAspect = RequireEffectivePermissionsAspect(checker)
+  fun effectivePermissionsAspect(
+    checker: EffectivePermissionChecker?,
+  ): EffectivePermissionsAspect = EffectivePermissionsAspect(checker)
 
   @Bean
   @ConditionalOnMissingBean(JwtDecoder::class)
@@ -57,10 +55,14 @@ class TisseriaSecurityAutoConfiguration {
     val mint = properties.jwt.mint
     require(mint.ready()) {
       "tisseria.security.jwt.mint requires issuer-uri and " +
-        "signing-private-key-location or signing-private-key-pem"
+        "signing-private-key-base64, signing-private-key-pem, or signing-private-key-location"
     }
     val signingPrivateKeyPem =
-      SigningPrivateKeyLoader.resolve(mint.signingPrivateKeyPem, mint.signingPrivateKeyLocation)
+      SigningPrivateKeyLoader.resolve(
+        pem = mint.signingPrivateKeyPem,
+        base64Pkcs8 = mint.signingPrivateKeyBase64,
+        location = mint.signingPrivateKeyLocation,
+      )
     return TisseriaInternalJwtEncoder.create(
       issuer = mint.issuerUri,
       signingPrivateKeyPem = signingPrivateKeyPem,

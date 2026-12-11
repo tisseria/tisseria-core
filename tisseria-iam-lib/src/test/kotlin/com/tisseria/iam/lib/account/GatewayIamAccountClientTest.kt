@@ -138,7 +138,7 @@ class GatewayIamAccountClientTest {
   private fun marie() = OpenAccount("marie@escalia.example", "marie@escalia.example", "chosen-by-marie", "signup-marie")
 
   private fun opened() =
-    """{"userId":"usr-marie","tenantId":"tnt-marie","membershipId":"mbr-marie","role":"OWNER","origin":"ACCOUNT_OPENING"}"""
+    """{"tenantId":"tnt-marie","membershipId":"mbr-marie","role":"OWNER","origin":"ACCOUNT_OPENING"}"""
 
   private fun server(
     onToken: (HttpExchange) -> Pair<Int, String>,
