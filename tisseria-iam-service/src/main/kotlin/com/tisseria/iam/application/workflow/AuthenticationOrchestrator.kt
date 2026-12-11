@@ -31,6 +31,7 @@ class AuthenticationOrchestrator(
   private val evaluator: AuthenticationPolicyEvaluator,
   private val manager: AuthenticationChallengeManager,
   private val accessGuard: AccountAccessGuard,
+  private val activation: MembershipActivationService,
   private val policy: AuthenticationPolicy,
   private val clock: Clock,
   private val sessionTtl: Duration,
@@ -109,6 +110,7 @@ class AuthenticationOrchestrator(
         ),
       )
     }
+    JwtPayloadIdentifiers.subject(step.tokens.accessToken)?.let { activation.onAuthenticated(step.productCode, it) }
     log.info("auth.login.authenticated product={} username={}", step.productCode, step.username)
     return HumanLoginOutcome.Authenticated(step.tokens)
   }
@@ -140,6 +142,7 @@ class AuthenticationOrchestrator(
       } else {
         sessions.replace(step.replacesId, draft, now)
       }
+    activation.onChallengeRequired(stored.productCode, stored.username)
     log.info(
       "auth.login.challenge_required product={} username={} type={} phase={} challengeId={} reason={}",
       stored.productCode,

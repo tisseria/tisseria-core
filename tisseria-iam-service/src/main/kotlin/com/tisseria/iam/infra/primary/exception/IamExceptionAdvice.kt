@@ -5,6 +5,7 @@ import com.tisseria.iam.domain.exception.IamException
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.access.AccessDeniedException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
@@ -31,6 +32,17 @@ class IamExceptionAdvice {
         return ResponseEntity.status(status).body(body)
     }
 
+    @ExceptionHandler(AccessDeniedException::class)
+    fun handleAccessDenied(ex: AccessDeniedException): ResponseEntity<Map<String, Any>> {
+        log.warn("iam.request.rejected code={} status=403", IamErrorCode.ACCESS_DENIED)
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+            mapOf(
+                "code" to IamErrorCode.ACCESS_DENIED.name,
+                "message" to (ex.message ?: "Access denied"),
+            ),
+        )
+    }
+
     private fun statusFor(code: IamErrorCode): HttpStatus =
         when (code) {
             IamErrorCode.INVALID_CREDENTIALS, IamErrorCode.ACCESS_REVOKED -> HttpStatus.UNAUTHORIZED
@@ -47,6 +59,7 @@ class IamExceptionAdvice {
             IamErrorCode.UNKNOWN_ROLE,
             IamErrorCode.UNKNOWN_PERMISSION,
             IamErrorCode.ROLE_CONFLICT,
+            IamErrorCode.GRANT_CONFLICT,
             -> HttpStatus.CONFLICT
             IamErrorCode.CHALLENGE_INVALID_OR_EXPIRED -> HttpStatus.GONE
             IamErrorCode.TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS

@@ -18,7 +18,7 @@ L’appel est une **opération technique** : Bearer **Machine Access Token** + s
 | **Préconditions** | Produit enregistré ; forfait / rôle initial configurables ; client machine autorisé |
 | **Ordre** | 1) Produit appelle IAM provisionner (**M2M**) 2) IAM crée / vérifie identité Cognito (orchestration SDK — **détails challenge hors passe**) 3) Création atomique : user IAM, tenant, membership, rôle initial, abonnement selon offre demandée 4) Réponse `userId` + `tenantId` 5) Produit crée compte métier local 6) Confirmation ; compte disponible |
 | **Sync** | Étapes 1–4 synchrones dans la transaction IAM ; compte métier produit ensuite |
-| **Résultat** | Pas d’accès incomplet ; client visible dans l’espace produit |
+| **Résultat** | Pas d’accès incomplet ; client visible dans l’espace produit ; `tenantId` au format `TXXX-XXXX-XXX` et `membershipId` au format `MXXX-XXXX-XXX` |
 | **Échecs** | Rollback transaction si échec partiel IAM ; reprise **idempotente** même référence sans doublon ; compte Cognito existant → exige **preuve de contrôle** (ne pas inventer le protocole exact) |
 
 ## Collaboration modules (ports)

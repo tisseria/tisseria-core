@@ -25,8 +25,20 @@ management:
     health:
       show-details: when-authorized
 
-# docker compose up -d (Mongo 27018, Redis 6380). directConnection : membre du replica set annoncé en localhost:27017 dans le conteneur.
+logging:
+  level:
+    org.apache.kafka: WARN
+    org.apache.kafka.clients: WARN
+    org.apache.kafka.common: WARN
+
+# docker compose up -d (Mongo 27018, Redis 6380, Kafka 9092). directConnection : membre du replica set annoncé en localhost:27017 dans le conteneur.
 tisseria:
+  security:
+    product-id: tisseria
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
+      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
   iam:
     authentication:
       session:
@@ -52,18 +64,22 @@ tisseria:
       user-pool-id: ca-central-1_5TmrFCr2D
       region: ca-central-1
       human-clients:
-        6e2bvc08qgssveafoh8mpgkaqa: tisseria
+        1d8aunl4rqn1v5rtqhipd7qh1g: tisseria
+        6e2bvc08qgssveafoh8mpgkaqa: escalia
       human-client-secrets:
-        6e2bvc08qgssveafoh8mpgkaqa: ${TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET:}
+        1d8aunl4rqn1v5rtqhipd7qh1g: ${TISSERIA_HUMAN_CLIENT_SECRET:}
+        6e2bvc08qgssveafoh8mpgkaqa: ${ESCALIA_HUMAN_CLIENT_SECRET:}
       oauth-token-uri: https://ca-central-15tmrfcr2d.auth.ca-central-1.amazoncognito.com/oauth2/token
       default-machine-scope: tisseria-iam/authentication
       machine-clients:
-        2hppfq6s3otnsknahm74e0uric: tisseria
+        7dldcup02e8jd5fr69n7qge8rr: tisseria
+        2hppfq6s3otnsknahm74e0uric: escalia
       machine-client-secrets:
-        2hppfq6s3otnsknahm74e0uric: ${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
+        7dldcup02e8jd5fr69n7qge8rr: ${TISSERIA_MACHINE_CLIENT_SECRET:}
+        2hppfq6s3otnsknahm74e0uric: ${ESCALIA_MACHINE_CLIENT_SECRET:}
       machine-client-scopes:
-        2hppfq6s3otnsknahm74e0uric: tisseria-iam/authentication
-    local:
-      effective-access:
-        demo-tenant-id: local
-        demo-role: BACKOFFICE_DEMO
+        7dldcup02e8jd5fr69n7qge8rr: tisseria-iam/authentication tisseria-iam/gateway-internal
+        2hppfq6s3otnsknahm74e0uric: tisseria-iam/provisioning
+    catalog-events:
+      bootstrap-servers: localhost:9092
+      topic: tisseria.local.catalog.events

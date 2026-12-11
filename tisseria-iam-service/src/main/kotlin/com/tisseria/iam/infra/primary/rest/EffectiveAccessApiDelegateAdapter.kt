@@ -24,11 +24,11 @@ class EffectiveAccessApiDelegateAdapter(
       .body(openApiConverter.convert(context))
   }
 
-  override fun getUserAccessContext(userId: String, tenantId: String): ResponseEntity<AccessContextResponse> {
+  override fun getMembershipAccessContext(membershipId: String, tenantId: String): ResponseEntity<AccessContextResponse> {
     val context =
       resolveEffectiveAccessApi.resolveForMachine(
         callerClaims = currentJwt().token.toUserTokenClaims(),
-        targetUserId = userId,
+        targetMembershipId = membershipId,
         tenantId = tenantId,
       )
     return ResponseEntity.ok()

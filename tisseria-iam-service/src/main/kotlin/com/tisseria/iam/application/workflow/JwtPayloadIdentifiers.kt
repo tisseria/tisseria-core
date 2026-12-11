@@ -26,4 +26,16 @@ internal object JwtPayloadIdentifiers {
     }
     return identifiers
   }
+
+  fun subject(accessToken: String): String? {
+    val parts = accessToken.split('.')
+    if (parts.size != 3) return null
+    val payload =
+      try {
+        String(Base64.getUrlDecoder().decode(parts[1]), Charsets.UTF_8)
+      } catch (_: IllegalArgumentException) {
+        return null
+      }
+    return Regex(""""sub"\s*:\s*"([^"]+)"""").find(payload)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+  }
 }

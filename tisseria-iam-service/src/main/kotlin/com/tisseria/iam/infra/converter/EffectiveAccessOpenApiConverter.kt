@@ -14,7 +14,6 @@ class EffectiveAccessOpenApiConverter {
     AccessContextResponse(
       productId = context.productId,
       tenantId = context.tenantId,
-      userId = context.userId,
       membershipId = context.membershipId,
       roles = context.roles,
       effectivePermissions = context.effectivePermissions,

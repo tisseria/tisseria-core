@@ -28,7 +28,7 @@ Même sémantique que `catalog-format` + `catalog-publication` :
 
 - Rejeter incohérence ; **ne pas** corrompre la version précédente.
 - « Repository indisponible » (intention antérieure) : interprétation **fail-closed** — si import ne peut pas être attesté complet, conserver version précédente (préciser si cela vise Git ou store IAM dans runbook).
-- Évolution catalogue : **n’ajoute pas** implicitement les nouvelles permissions aux rôles existants (ROLE-02).
+- Évolution catalogue du rôle **OWNER** : ajout des permissions nouvelles, retrait de celles qui n’existent plus, aucune réécriture d’une permission déjà enregistrée. Les rôles personnalisés restent sous ROLE-02.
 - `default-roles` : ne pas écraser rôles tenant existants sans politique explicite (**à clarifier**).
 
 ## Erreurs

@@ -113,14 +113,14 @@ class EffectiveAccessIntegrationTester(
 
   override fun resolveAsMachine(
     clientId: String,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
     scopes: List<String>,
   ): EffectiveAccessTesterResult {
     val body =
       mockMvc
         .perform(
-          get("/api/v1/access/context/users/$targetUserId/$tenantId")
+          get("/api/v1/access/context/memberships/$targetMembershipId/$tenantId")
             .accept("application/json")
             .with(machineJwt(clientId, scopes)),
         )
@@ -156,14 +156,14 @@ class EffectiveAccessIntegrationTester(
 
   override fun assertMachineCallFails(
     clientId: String,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
     scopes: List<String>,
     expected: IamErrorCode,
   ) {
     mockMvc
       .perform(
-        get("/api/v1/access/context/users/$targetUserId/$tenantId")
+        get("/api/v1/access/context/users/$targetMembershipId/$tenantId")
           .accept("application/json")
           .with(machineJwt(clientId, scopes)),
       )
@@ -203,7 +203,6 @@ class EffectiveAccessIntegrationTester(
     AccessContext(
       productId = dto.productId,
       tenantId = dto.tenantId,
-      userId = dto.userId,
       membershipId = dto.membershipId,
       roles = dto.roles,
       effectivePermissions = dto.effectivePermissions,

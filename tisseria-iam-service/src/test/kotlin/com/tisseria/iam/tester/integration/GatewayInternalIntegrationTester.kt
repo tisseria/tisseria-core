@@ -8,7 +8,10 @@ import com.tisseria.iam.domain.model.RegisteredClient
 import com.tisseria.iam.generated.model.InternalClientRegistryResponse
 import com.tisseria.iam.generated.model.RegisteredClientResponse
 import com.tisseria.iam.generated.model.ResolvedInternalIdentityResponse
-import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
+import com.tisseria.iam.domain.model.Membership
+import com.tisseria.iam.domain.model.MembershipOrigin
+import com.tisseria.iam.domain.model.MembershipState
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.infra.security.CognitoJwtClaims
 import com.tisseria.iam.tester.GatewayInternalTester
 import com.tisseria.iam.testutil.fluent.ClientRegistryTesterResult
@@ -26,15 +29,25 @@ import tools.jackson.databind.ObjectMapper
 class GatewayInternalIntegrationTester(
   private val mockMvc: MockMvc,
   private val objectMapper: ObjectMapper,
-  private val identityStore: InMemoryProductIdentityMappingStore,
+  private val memberships: InMemoryMembershipStore,
 ) : GatewayInternalTester {
 
   override fun clear() {
-    identityStore.clear()
+    memberships.clear()
   }
 
   override fun givenIdentityMapping(mapping: ProductIdentityMapping) {
-    identityStore.register(mapping)
+    memberships.save(
+      Membership(
+        membershipId = mapping.membershipId,
+        productId = mapping.productId,
+        tenantId = "tenant-resolve",
+        externalId = mapping.subject,
+        roles = setOf("OWNER"),
+        state = if (mapping.active) MembershipState.ACTIVE else MembershipState.SUSPENDED,
+        origin = MembershipOrigin.GRANTED,
+      ),
+    )
   }
 
   override fun listClientsAsGateway(): ClientRegistryTesterResult {
@@ -85,7 +98,7 @@ class GatewayInternalIntegrationTester(
       ProductIdentityMapping(
         productId = dto.productId,
         subject = dto.subject,
-        userId = dto.userId,
+        membershipId = dto.membershipId,
       ),
     )
   }

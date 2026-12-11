@@ -1,9 +1,16 @@
 package com.tisseria.iam.infra.config
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import com.tisseria.iam.infra.security.CompositeJwtDecoder
+import com.tisseria.iam.infra.security.toUserTokenClaims
+import com.tisseria.iam.lib.config.JwtMode
+import com.tisseria.iam.lib.config.TisseriaSecurityProperties
+import com.tisseria.iam.lib.jwt.TisseriaJwtDecoderBuilder
+import org.springframework.boot.autoconfigure.AutoConfigureBefore
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import com.tisseria.iam.lib.autoconfigure.TisseriaSecurityAutoConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Primary
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.core.OAuth2TokenValidator
@@ -12,26 +19,42 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
-import com.tisseria.iam.infra.security.toUserTokenClaims
 
-/**
- * Issuer pool Cognito, `token_use=access`, `client_id` présent dans `human-clients` si non vide.
- */
 @Configuration
-@EnableConfigurationProperties(CognitoProperties::class)
+@AutoConfigureBefore(TisseriaSecurityAutoConfiguration::class)
+@EnableConfigurationProperties(CognitoProperties::class, TisseriaSecurityProperties::class)
 @org.springframework.validation.annotation.Validated
 class CognitoJwtDecoderConfig {
 
   @Bean
-  @ConditionalOnMissingBean(JwtDecoder::class)
-  fun cognitoJwtDecoder(properties: CognitoProperties): JwtDecoder {
+  @Primary
+  fun iamJwtDecoder(
+    cognitoProperties: CognitoProperties,
+    tisseriaProperties: TisseriaSecurityProperties,
+  ): JwtDecoder {
+    val cognito = cognitoJwtDecoder(cognitoProperties)
+    val internal =
+      if (tisseriaProperties.jwt.decoderReady()) {
+        val internalProps =
+          tisseriaProperties.copy(
+            jwt =
+              tisseriaProperties.jwt.copy(
+                mode = JwtMode.TISSERIA_INTERNAL,
+              ),
+          )
+        TisseriaJwtDecoderBuilder.build(internalProps)
+      } else {
+        null
+      }
+    return CompositeJwtDecoder(cognito, internal)
+  }
+
+  private fun cognitoJwtDecoder(properties: CognitoProperties): JwtDecoder {
     val decoder =
       NimbusJwtDecoder
         .withJwkSetUri("${properties.issuerUri.trimEnd('/')}/.well-known/jwks.json")
         .build()
-    decoder.setJwtValidator(
-      delegatingValidator(properties),
-    )
+    decoder.setJwtValidator(delegatingValidator(properties))
     return decoder
   }
 

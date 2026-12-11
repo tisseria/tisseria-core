@@ -12,6 +12,7 @@ import com.tisseria.iam.domain.spi.IdentityProviderPort
 import com.tisseria.iam.domain.spi.model.PasswordResetDispatch
 import com.tisseria.iam.domain.spi.model.ProviderOutcome
 import com.tisseria.iam.domain.spi.model.SoftwareTokenAssociation
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.infra.secondary.session.InMemoryAccountSecurityStateStore
 import com.tisseria.iam.infra.secondary.session.InMemoryChallengeSessionStore
 import com.tisseria.iam.testutil.MutableClock
@@ -104,6 +105,8 @@ class CompromiseUuidJwtLoginTest {
           email: String,
         ): String = "sub-$username"
 
+        override fun resolveHumanSubject(client: HumanLoginClientConfig, loginUsername: String): String? = null
+
         override fun refresh(
           client: HumanLoginClientConfig,
           username: String,
@@ -137,6 +140,7 @@ class CompromiseUuidJwtLoginTest {
         evaluator = evaluator,
         manager = manager,
         accessGuard = accessGuard,
+        activation = MembershipActivationService(InMemoryMembershipStore(), fakeCognito, registry, clock),
         policy = policy,
         clock = clock,
         sessionTtl = Duration.ofMinutes(5),

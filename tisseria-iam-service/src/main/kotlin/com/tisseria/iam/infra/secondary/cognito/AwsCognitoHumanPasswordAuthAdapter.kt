@@ -9,6 +9,7 @@ import com.tisseria.iam.domain.model.ChallengeSession
 import com.tisseria.iam.domain.model.HumanLoginClientConfig
 import com.tisseria.iam.domain.model.HumanLoginTokens
 import com.tisseria.iam.domain.spi.IdentityProviderPort
+import com.tisseria.iam.domain.spi.model.HumanAuthAttributes
 import com.tisseria.iam.domain.spi.model.PasswordResetDispatch
 import com.tisseria.iam.domain.spi.model.ProviderOutcome
 import com.tisseria.iam.domain.spi.model.SoftwareTokenAssociation
@@ -255,6 +256,32 @@ class AwsCognitoHumanPasswordAuthAdapter(
   ) {
     createUser(client, username, password, email)
   }
+
+  override fun resolveHumanSubject(client: HumanLoginClientConfig, loginUsername: String): String? =
+    try {
+      cognito.adminGetUser { request ->
+        request.userPoolId(client.userPoolId).username(loginUsername.trim())
+      }.userAttributes().firstOrNull { it.name() == "sub" }?.value()?.trim()?.takeIf { it.isNotEmpty() }
+    } catch (_: UserNotFoundException) {
+      null
+    } catch (ex: CognitoIdentityProviderException) {
+      throw reject(CognitoOperation.PROVISION, ex)
+    }
+
+  override fun humanAuthAttributes(client: HumanLoginClientConfig, loginUsername: String): HumanAuthAttributes? =
+    try {
+      val attributes =
+        cognito.adminGetUser { request ->
+          request.userPoolId(client.userPoolId).username(loginUsername.trim())
+        }.userAttributes()
+      val verified =
+        attributes.firstOrNull { it.name() == "email_verified" }?.value()?.trim()?.lowercase() == "true"
+      HumanAuthAttributes(emailVerified = verified)
+    } catch (_: UserNotFoundException) {
+      null
+    } catch (ex: CognitoIdentityProviderException) {
+      throw reject(CognitoOperation.PROVISION, ex)
+    }
 
   private fun createUser(
     client: HumanLoginClientConfig,

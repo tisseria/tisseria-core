@@ -1,0 +1,46 @@
+### Inscription Escalia — jeton machine
+# Playground : http://localhost:3000/fr/docs/playground/registration
+# Marie n'appelle pas IAM. La lib demande ce jeton, puis ouvre le compte.
+# Le secret du client machine reste dans IAM. Le produit vient de productCode.
+POST {{host}}/auth/m2m/token
+Content-Type: application/json
+Accept: application/json
+
+
+> {%
+client.global.set("machine_access_token", response.body.accessToken);
+%}
+
+### Ouvrir le compte de Marie — identité, client, membership OWNER
+# Pas de tenantId dans le corps : IAM le crée. Le mot de passe n'est pas renvoyé.
+# Une même consumerReference renvoie les mêmes tenantId et membershipId.
+# Réponse : tenantId (TXXX-XXXX-XXX), membershipId (MXXX-XXXX-XXX), role OWNER, origin ACCOUNT_OPENING.
+POST {{host}}/api/v1/provisioning
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{machine_access_token}}
+
+{
+  "username": "marie",
+  "email": "marie@gmail.com",
+  "password": "Abcd!23456",
+  "consumerReference": "signup-marie"
+}
+
+> {%
+client.global.set("tenant_id", response.body.tenantId);
+client.global.set("membership_id", response.body.membershipId);
+%}
+
+### Même référence — le client déjà ouvert
+POST {{host}}/api/v1/provisioning
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{machine_access_token}}
+
+{
+  "username": "marie@escalia.example",
+  "email": "marie@escalia.example",
+  "password": "••••••••",
+  "consumerReference": "signup-marie"
+}

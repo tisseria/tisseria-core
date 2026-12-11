@@ -110,7 +110,7 @@ class ProductRoleService(
             invalidationId = invalidationIds.next(),
             productId = membership.productId,
             tenantId = membership.tenantId,
-            userId = membership.userId,
+            membershipId = membership.membershipId,
             occurredAt = clock.instant(),
             reason = AccessContextInvalidated.ROLE_DEFINITION_CHANGED,
           ),
@@ -162,20 +162,8 @@ class ProductRoleService(
     if (machineClients.productCodeForMachineClient(clientId) != null) {
       throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Role governance requires a human access token")
     }
-    val productId =
-      humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
-        ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
-    val subject = claims.subject.trim()
-    if (subject.isEmpty()) {
-      throw IamException(IamErrorCode.INVALID_REQUEST, "Token subject is required")
-    }
-    val identity =
-      identities.findByProductAndSubject(productId, subject)
-        ?: throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No identity for this product and subject")
-    if (!identity.active || identity.userId.isBlank()) {
-      throw IamException(IamErrorCode.ACCESS_DENIED, "Identity is not active")
-    }
-    return productId
+    return humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
+      ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
   }
 
   companion object {

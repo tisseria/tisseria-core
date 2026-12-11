@@ -6,15 +6,15 @@ import com.tisseria.iam.domain.model.UserTokenClaims
 interface MembershipApi {
   fun list(caller: UserTokenClaims, tenantId: String): List<Membership>
 
-  fun get(caller: UserTokenClaims, tenantId: String, userId: String): Membership
+  fun get(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership
 
-  fun create(caller: UserTokenClaims, tenantId: String, userId: String, roles: Set<String>): Membership
+  fun create(caller: UserTokenClaims, tenantId: String, externalId: String, roles: Set<String>): Membership
 
-  fun suspend(caller: UserTokenClaims, tenantId: String, userId: String): Membership
+  fun suspend(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership
 
-  fun activate(caller: UserTokenClaims, tenantId: String, userId: String): Membership
+  fun activate(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership
 
-  fun remove(caller: UserTokenClaims, tenantId: String, userId: String): Membership
+  fun remove(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership
 
-  fun replaceRoles(caller: UserTokenClaims, tenantId: String, userId: String, roles: Set<String>): Membership
+  fun replaceRoles(caller: UserTokenClaims, tenantId: String, membershipId: String, roles: Set<String>): Membership
 }

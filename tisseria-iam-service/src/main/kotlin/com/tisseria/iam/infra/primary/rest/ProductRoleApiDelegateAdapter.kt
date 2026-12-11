@@ -9,7 +9,7 @@ import com.tisseria.iam.generated.model.ReplaceProductRoleRequest
 import com.tisseria.iam.infra.converter.ProductRoleOpenApiConverter
 import com.tisseria.iam.infra.security.RolePermissions
 import com.tisseria.iam.infra.security.toUserTokenClaims
-import com.tisseria.iam.lib.authz.RequireEffectivePermissions
+import com.tisseria.iam.lib.authz.RequireAllEffectivePermissions
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -21,13 +21,13 @@ class ProductRoleApiDelegateAdapter(
   private val openApiConverter: ProductRoleOpenApiConverter,
 ) : ProductRolesApiDelegate {
 
-  @RequireEffectivePermissions(RolePermissions.READ)
+  @RequireAllEffectivePermissions(RolePermissions.READ)
   override fun listProductRoles(tenantId: String): ResponseEntity<ProductRoleListResponse> {
     val roles = productRoleApi.list(currentJwt().token.toUserTokenClaims())
     return ResponseEntity.ok(openApiConverter.convertList(roles))
   }
 
-  @RequireEffectivePermissions(RolePermissions.CREATE)
+  @RequireAllEffectivePermissions(RolePermissions.CREATE)
   override fun createProductRole(
     tenantId: String,
     createProductRoleRequest: CreateProductRoleRequest,
@@ -43,13 +43,13 @@ class ProductRoleApiDelegateAdapter(
     return ResponseEntity.ok(openApiConverter.convert(role))
   }
 
-  @RequireEffectivePermissions(RolePermissions.READ)
+  @RequireAllEffectivePermissions(RolePermissions.READ)
   override fun getProductRole(tenantId: String, roleCode: String): ResponseEntity<ProductRoleResponse> {
     val role = productRoleApi.get(currentJwt().token.toUserTokenClaims(), roleCode)
     return ResponseEntity.ok(openApiConverter.convert(role))
   }
 
-  @RequireEffectivePermissions(RolePermissions.EDIT)
+  @RequireAllEffectivePermissions(RolePermissions.EDIT)
   override fun replaceProductRole(
     tenantId: String,
     roleCode: String,

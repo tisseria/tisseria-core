@@ -27,9 +27,10 @@ class CognitoDevReadinessLogger(
       val secret = cognitoProperties.humanClientSecrets[clientId]?.trim().orEmpty()
       if (secret.isEmpty()) {
         log.warn(
-          "iam.local.human_login_not_ready product={} clientId={} — définir TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET",
+          "iam.local.human_login_not_ready product={} clientId={} — définir {}_HUMAN_CLIENT_SECRET",
           product,
           clientId,
+          product.uppercase(),
         )
       } else {
         log.info("iam.local.human_login_ready product={} clientId={}", product, clientId)

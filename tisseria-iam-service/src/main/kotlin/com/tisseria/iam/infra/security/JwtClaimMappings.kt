@@ -1,6 +1,7 @@
 package com.tisseria.iam.infra.security
 
 import com.tisseria.iam.domain.model.UserTokenClaims
+import com.tisseria.iam.lib.jwt.TisseriaJwtClaimNames
 import org.springframework.security.oauth2.jwt.Jwt
 
 fun Jwt.toUserTokenClaims(): UserTokenClaims =
@@ -11,6 +12,7 @@ fun Jwt.toUserTokenClaims(): UserTokenClaims =
         username = getClaimAsString(CognitoJwtClaims.USERNAME),
         tokenUse = getClaimAsString(CognitoJwtClaims.TOKEN_USE).orEmpty(),
         clientId = getClaimAsString(CognitoJwtClaims.CLIENT_ID),
+        membershipId = getClaimAsString(TisseriaJwtClaimNames.USER_ID),
         issuedAt = issuedAt,
         expiresAt = expiresAt,
         scopes =

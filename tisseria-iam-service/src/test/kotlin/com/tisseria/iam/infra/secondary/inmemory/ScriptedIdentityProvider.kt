@@ -8,6 +8,7 @@ import com.tisseria.iam.domain.model.ChallengeSession
 import com.tisseria.iam.domain.model.HumanLoginClientConfig
 import com.tisseria.iam.domain.model.HumanLoginTokens
 import com.tisseria.iam.domain.spi.IdentityProviderPort
+import com.tisseria.iam.domain.spi.model.HumanAuthAttributes
 import com.tisseria.iam.domain.spi.model.PasswordResetDispatch
 import com.tisseria.iam.domain.spi.model.ProviderOutcome
 import com.tisseria.iam.domain.spi.model.SoftwareTokenAssociation
@@ -224,8 +225,14 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     password: String,
     email: String,
   ) {
-    users[username] = User(username = username, password = password, email = email, permanent = false)
+    users[username] = User(username = username, password = password, email = email, permanent = false, emailVerified = false)
   }
+
+  override fun resolveHumanSubject(client: HumanLoginClientConfig, loginUsername: String): String? =
+    users[loginUsername.trim()]?.let { "sub-${it.username}" }
+
+  override fun humanAuthAttributes(client: HumanLoginClientConfig, loginUsername: String): HumanAuthAttributes? =
+    users[loginUsername.trim()]?.let { HumanAuthAttributes(emailVerified = it.emailVerified) }
 
   override fun openHumanIdentity(
     client: HumanLoginClientConfig,
@@ -310,5 +317,6 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     var unknownChallenge: Boolean = false,
     var totpCode: String = "123456",
     var resetCode: String? = null,
+    var emailVerified: Boolean = false,
   )
 }

@@ -9,27 +9,69 @@ import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.mongodb.client.model.IndexOptions
+import com.mongodb.client.model.Indexes
+import java.time.Instant
+import java.util.Date
 import org.bson.Document
+import org.bson.types.ObjectId
 
 class MongoMembershipRepository(
   private val client: MongoClient,
   private val databaseName: String,
 ) : MembershipRepositorySpi {
-  override fun findMembership(productId: String, tenantId: String, userId: String): ActiveMembership? =
-    find(productId, tenantId, userId)?.let { membership ->
-      ActiveMembership(
-        productId = membership.productId,
-        tenantId = membership.tenantId,
-        userId = membership.userId,
-        membershipId = membership.membershipId,
-        roles = membership.roles,
-        membershipActive = membership.state == MembershipState.ACTIVE,
-        securityIdentifiers = membership.securityIdentifiers,
-      )
-    }
+  init {
+    collection().createIndex(
+      Indexes.ascending("productId", "tenantId", "externalId"),
+      IndexOptions().unique(true),
+    )
+    collection().createIndex(
+      Indexes.ascending("membershipId"),
+      IndexOptions().unique(true),
+    )
+  }
 
-  override fun find(productId: String, tenantId: String, userId: String): Membership? {
-    val document = read(filter(productId, tenantId, userId)) ?: return null
+  override fun findMembershipByMembershipId(productId: String, tenantId: String, membershipId: String): ActiveMembership? =
+    findByMembershipId(productId, tenantId, membershipId)?.toActiveMembership()
+
+  override fun findMembershipByExternalId(productId: String, tenantId: String, externalId: String): ActiveMembership? =
+    findByExternalId(productId, tenantId, externalId)?.toActiveMembership()
+
+  override fun findByMembershipId(productId: String, tenantId: String, membershipId: String): Membership? {
+    val product = productId.trim().lowercase()
+    val tenant = tenantId.trim()
+    val id = membershipId.trim()
+    val query =
+      Filters.and(
+        Filters.eq("productId", product),
+        Filters.eq("tenantId", tenant),
+        Filters.eq("membershipId", id),
+      )
+    val document = read(query) ?: return null
+    return toMembership(document)
+  }
+
+  override fun findByExternalId(productId: String, tenantId: String, externalId: String): Membership? {
+    val product = productId.trim().lowercase()
+    val tenant = tenantId.trim()
+    val subject = externalId.trim()
+    if (subject.isEmpty()) {
+      return null
+    }
+    val query =
+      Filters.and(
+        Filters.eq("productId", product),
+        Filters.eq("tenantId", tenant),
+        Filters.eq("externalId", subject),
+      )
+    read(query)?.let { return toMembership(it) }
+    val legacy =
+      Filters.and(
+        Filters.eq("productId", product),
+        Filters.eq("tenantId", tenant),
+        Filters.eq("securityIdentifiers", subject),
+      )
+    val document = read(legacy) ?: return null
     return toMembership(document)
   }
 
@@ -45,25 +87,58 @@ class MongoMembershipRepository(
     return readMany(Filters.eq("productId", product)).map { toMembership(it) }
   }
 
+  override fun listActiveByProductAndExternalId(productId: String, externalId: String): List<Membership> {
+    val product = productId.trim().lowercase()
+    val subject = externalId.trim()
+    if (subject.isEmpty()) {
+      return emptyList()
+    }
+    val query =
+      Filters.and(
+        Filters.eq("productId", product),
+        Filters.eq("externalId", subject),
+        Filters.eq("state", MembershipState.ACTIVE.name),
+      )
+    return readMany(query).map { toMembership(it) }
+  }
+
   override fun save(membership: Membership) {
     val normalized = membership.normalized()
+    val existing =
+      read(
+        Filters.and(
+          Filters.eq("productId", normalized.productId),
+          Filters.eq("tenantId", normalized.tenantId),
+          Filters.eq("externalId", normalized.externalId),
+        ),
+      ) ?: read(Filters.eq("membershipId", normalized.membershipId))
     val document =
       Document()
-        .append("_id", id(normalized))
+        .append("_id", existing?.getObjectId("_id") ?: ObjectId())
         .append("membershipId", normalized.membershipId)
         .append("productId", normalized.productId)
         .append("tenantId", normalized.tenantId)
-        .append("userId", normalized.userId)
+        .append("externalId", normalized.externalId)
         .append("roles", normalized.roles.toList())
         .append("state", normalized.state.name)
         .append("origin", normalized.origin.name)
         .append("securityIdentifiers", normalized.securityIdentifiers.toList())
+        .apply {
+          (normalized.username ?: existing?.getString("username"))?.let { append("username", it) }
+          (normalized.firstName ?: existing?.getString("firstName"))?.let { append("firstName", it) }
+          (normalized.lastName ?: existing?.getString("lastName"))?.let { append("lastName", it) }
+          (normalized.phoneNumber ?: existing?.getString("phoneNumber"))?.let { append("phoneNumber", it) }
+          (normalized.email ?: existing?.getString("email"))?.let { append("email", it) }
+          val created = normalized.createdAt ?: readInstant(existing, "createdAt") ?: Instant.now()
+          append("createdAt", Date.from(created))
+          (normalized.lastLoginAt ?: readInstant(existing, "lastLoginAt"))?.let { append("lastLoginAt", Date.from(it)) }
+        }
     val options = ReplaceOptions().upsert(true)
     val session = MongoMembershipSession.get()
     if (session == null) {
-      collection().replaceOne(Filters.eq("_id", id(normalized)), document, options)
+      collection().replaceOne(Filters.eq("_id", document.getObjectId("_id")), document, options)
     } else {
-      collection().replaceOne(session, Filters.eq("_id", id(normalized)), document, options)
+      collection().replaceOne(session, Filters.eq("_id", document.getObjectId("_id")), document, options)
     }
   }
 
@@ -81,24 +156,52 @@ class MongoMembershipRepository(
   private fun collection(): MongoCollection<Document> =
     client.getDatabase(databaseName).getCollection(COLLECTION)
 
-  private fun id(membership: Membership) = "${membership.productId}|${membership.tenantId}|${membership.userId}"
-
-  private fun filter(productId: String, tenantId: String, userId: String) =
-    Filters.eq("_id", "${productId.trim().lowercase()}|${tenantId.trim()}|${userId.trim()}")
+  private fun Membership.toActiveMembership(): ActiveMembership =
+    ActiveMembership(
+      productId = productId,
+      tenantId = tenantId,
+      membershipId = membershipId,
+      externalId = externalId,
+      roles = roles,
+      membershipActive = state == MembershipState.ACTIVE,
+      securityIdentifiers = securityIdentifiers,
+    )
 
   private fun toMembership(document: Document): Membership =
     Membership(
       membershipId = document.getString("membershipId"),
       productId = document.getString("productId"),
       tenantId = document.getString("tenantId"),
-      userId = document.getString("userId"),
       roles = document.getList("roles", String::class.java).toSet(),
-      state = MembershipState.valueOf(document.getString("state")),
+      state = parseState(document.getString("state")),
       origin = MembershipOrigin.valueOf(document.getString("origin")),
       securityIdentifiers = (document.getList("securityIdentifiers", String::class.java) ?: emptyList()).toSet(),
+      externalId = document.getString("externalId")?.trim().orEmpty(),
+      username = document.getString("username"),
+      firstName = document.getString("firstName"),
+      lastName = document.getString("lastName"),
+      phoneNumber = document.getString("phoneNumber"),
+      email = document.getString("email"),
+      createdAt = readInstant(document, "createdAt"),
+      lastLoginAt = readInstant(document, "lastLoginAt"),
     ).normalized()
 
+  private fun readInstant(document: Document?, field: String): Instant? {
+    if (document == null) return null
+    return when (val value = document.get(field)) {
+      is Date -> value.toInstant()
+      is Instant -> value
+      else -> null
+    }
+  }
+
+  private fun parseState(raw: String): MembershipState =
+    when (raw.trim().uppercase()) {
+      "PENDING" -> MembershipState.INVITED
+      else -> MembershipState.valueOf(raw)
+    }
+
   companion object {
-    const val COLLECTION: String = "memberships"
+    const val COLLECTION: String = "membership"
   }
 }

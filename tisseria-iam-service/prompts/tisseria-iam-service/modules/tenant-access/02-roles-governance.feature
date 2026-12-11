@@ -15,7 +15,9 @@ L’éditeur métier (future console) expose un **arbre** module / sous-module /
 
 ## Règles métier (CDC)
 
-- **Aucune** sélection implicite lors d’une **nouvelle** version de catalogue : les rôles existants **conservent** leur jeu de permissions ; les **nouvelles** permissions ne sont **pas** auto-ajoutées (ROLE-02).
+- Rôle système **OWNER**, un par produit, déclaré dans le catalogue. IAM ne le crée pas au login ni à l’approvisionnement.
+- À la réception de `CatalogPermissionUpdated`, IAM relit les permissions de tous les produits et réconcilie **OWNER** : ajouter les codes absents, retirer les codes disparus, ne pas modifier une permission déjà présente.
+- Les rôles personnalisés conservent ROLE-02 : une nouvelle permission de catalogue ne leur est pas ajoutée.
 - Les clients affectent aux utilisateurs des **rôles existants** compatibles avec la délégation, via le **consommateur** (pas d’auto-élévation IAM).
 - Permission **hors** produit ou tenant → refus.
 - Modification, suppression, désactivation de rôle ou changement d’affectation → invalider tous contextes concernés.

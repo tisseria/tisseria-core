@@ -14,6 +14,6 @@ data class RegisteredClient(
 data class ProductIdentityMapping(
   val productId: String,
   val subject: String,
-  val userId: String,
+  val membershipId: String,
   val active: Boolean = true,
 )

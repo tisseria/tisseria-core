@@ -4,6 +4,7 @@ import com.tisseria.iam.application.workflow.AccountAccessGuard
 import com.tisseria.iam.application.workflow.AccountSecurityService
 import com.tisseria.iam.application.workflow.AuthenticationChallengeManager
 import com.tisseria.iam.application.workflow.AuthenticationOrchestrator
+import com.tisseria.iam.application.workflow.MembershipActivationService
 import com.tisseria.iam.application.workflow.AuthenticationPolicyEvaluator
 import com.tisseria.iam.application.workflow.ChallengeHandlerRegistry
 import com.tisseria.iam.application.workflow.MfaEnrollmentService
@@ -25,6 +26,7 @@ import com.tisseria.iam.domain.spi.AccountSecurityStatePort
 import com.tisseria.iam.domain.spi.ChallengeSessionPort
 import com.tisseria.iam.domain.spi.HumanLoginClientRegistrySpi
 import com.tisseria.iam.domain.spi.IdentityProviderPort
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import java.time.Clock
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -120,6 +122,14 @@ class HumanPasswordLoginConfig {
     )
 
   @Bean
+  fun membershipActivationService(
+    memberships: MembershipRepositorySpi,
+    identities: IdentityProviderPort,
+    loginClients: HumanLoginClientRegistrySpi,
+    clock: Clock,
+  ): MembershipActivationService = MembershipActivationService(memberships, identities, loginClients, clock)
+
+  @Bean
   fun humanPasswordLoginApi(
     loginClientRegistry: HumanLoginClientRegistrySpi,
     identities: IdentityProviderPort,
@@ -128,6 +138,7 @@ class HumanPasswordLoginConfig {
     evaluator: AuthenticationPolicyEvaluator,
     manager: AuthenticationChallengeManager,
     accessGuard: AccountAccessGuard,
+    activation: MembershipActivationService,
     policy: AuthenticationPolicy,
     clock: Clock,
     properties: AuthenticationProperties,
@@ -140,6 +151,7 @@ class HumanPasswordLoginConfig {
       evaluator = evaluator,
       manager = manager,
       accessGuard = accessGuard,
+      activation = activation,
       policy = policy,
       clock = clock,
       sessionTtl = properties.session.ttl,

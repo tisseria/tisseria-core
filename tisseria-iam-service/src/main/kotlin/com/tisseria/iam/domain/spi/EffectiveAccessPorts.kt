@@ -7,7 +7,9 @@ import com.tisseria.iam.domain.model.TenantEntitlement
 import java.time.Instant
 
 interface MembershipResolverSpi {
-  fun findMembership(productId: String, tenantId: String, userId: String): ActiveMembership?
+  fun findMembershipByMembershipId(productId: String, tenantId: String, membershipId: String): ActiveMembership?
+
+  fun findMembershipByExternalId(productId: String, tenantId: String, externalId: String): ActiveMembership?
 }
 
 interface RolePermissionResolverSpi {
@@ -18,6 +20,8 @@ interface RolePermissionResolverSpi {
 
 interface PermissionCatalogSpi {
   fun findCatalog(productId: String): ProductPermissionCatalog?
+
+  fun listProductCodes(): List<String> = emptyList()
 }
 
 interface EntitlementResolverSpi {

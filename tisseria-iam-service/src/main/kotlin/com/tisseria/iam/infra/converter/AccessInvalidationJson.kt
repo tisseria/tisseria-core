@@ -11,7 +11,7 @@ object AccessInvalidationJson {
       field("invalidationId", normalized.invalidationId)
       field("productId", normalized.productId)
       field("tenantId", normalized.tenantId)
-      field("userId", normalized.userId)
+      field("membershipId", normalized.membershipId)
       field("occurredAt", normalized.occurredAt.toString())
       field("reason", normalized.reason)
       append("\"contractVersion\":").append(normalized.contractVersion)

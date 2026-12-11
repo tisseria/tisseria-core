@@ -24,10 +24,10 @@ class ClientRegistryTesterResult(
 class ResolvedIdentityTesterResult(
   private val mapping: ProductIdentityMapping,
 ) {
-  fun assertResolved(productId: String, subject: String, userId: String): ResolvedIdentityTesterResult {
+  fun assertResolved(productId: String, subject: String, membershipId: String): ResolvedIdentityTesterResult {
     assertThat(mapping.productId).isEqualTo(productId)
     assertThat(mapping.subject).isEqualTo(subject)
-    assertThat(mapping.userId).isEqualTo(userId)
+    assertThat(mapping.membershipId).isEqualTo(membershipId)
     return this
   }
 }

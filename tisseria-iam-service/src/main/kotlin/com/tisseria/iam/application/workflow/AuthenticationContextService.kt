@@ -7,12 +7,15 @@ import com.tisseria.iam.domain.model.AuthenticatedUser
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.tisseria.iam.domain.model.MembershipOrigin
 import org.slf4j.LoggerFactory
 
 class AuthenticationContextService(
   private val humanClientRegistry: HumanClientProductRegistrySpi,
   private val machineClientRegistry: MachineClientProductRegistrySpi,
   private val accessGuard: AccountAccessGuard,
+  private val memberships: MembershipRepositorySpi? = null,
 ) : AuthenticationContextApi {
 
   override fun resolveFromTokenClaims(claims: UserTokenClaims): AuthenticatedUser {
@@ -46,6 +49,8 @@ class AuthenticationContextService(
       email = claims.email,
       username = claims.username,
       productCode = productCode,
+      membershipUsername = memberships?.listActiveByProductAndExternalId(productCode, claims.subject)
+        ?.singleOrNull { it.origin == MembershipOrigin.ACCOUNT_OPENING }?.username,
     )
   }
 

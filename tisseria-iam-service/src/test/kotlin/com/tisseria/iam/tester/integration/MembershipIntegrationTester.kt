@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.concurrent.ConcurrentHashMap
 import tools.jackson.databind.ObjectMapper
 
 @Component
@@ -41,6 +42,8 @@ class MembershipIntegrationTester(
   private val invalidations: InMemoryAccessInvalidationOutbox,
 ) : MembershipTester {
 
+  private val membershipIdByExternal = ConcurrentHashMap<String, String>()
+
   override fun clear() {
     identities.clear()
     memberships.clear()
@@ -48,6 +51,7 @@ class MembershipIntegrationTester(
     catalogs.clear()
     entitlements.clear()
     invalidations.clear()
+    membershipIdByExternal.clear()
   }
 
   override fun givenKnownRole(
@@ -90,7 +94,7 @@ class MembershipIntegrationTester(
   override fun get(clientId: String, subject: String, tenantId: String, userId: String): MembershipTesterResult =
     readOne(
       mockMvc.perform(
-        get("/api/v1/tenants/$tenantId/memberships/$userId")
+        get("/api/v1/tenants/$tenantId/memberships/${membershipPathId(tenantId, userId)}")
           .accept(MediaType.APPLICATION_JSON)
           .with(humanJwt(clientId, subject)),
       ),
@@ -114,7 +118,7 @@ class MembershipIntegrationTester(
   ): MembershipTesterResult =
     readOne(
       mockMvc.perform(
-        post("/api/v1/tenants/$tenantId/memberships/$userId/roles")
+        post("/api/v1/tenants/$tenantId/memberships/${membershipPathId(tenantId, userId)}/roles")
           .contentType(MediaType.APPLICATION_JSON)
           .accept(MediaType.APPLICATION_JSON)
           .content(rolesJson(roles))
@@ -186,7 +190,7 @@ class MembershipIntegrationTester(
     expected: IamErrorCode,
   ) {
     mockMvc.perform(
-      get("/api/v1/tenants/$tenantId/memberships/$userId")
+      get("/api/v1/tenants/$tenantId/memberships/${membershipPathId(tenantId, userId)}")
         .accept(MediaType.APPLICATION_JSON)
         .with(humanJwt(clientId, subject)),
     )
@@ -195,17 +199,19 @@ class MembershipIntegrationTester(
   }
 
   override fun assertProjection(productId: String, tenantId: String, userId: String, active: Boolean) {
-    val projection = memberships.findMembership(productId, tenantId, userId)
+    val projection = memberships.findMembershipByExternalId(productId, tenantId, userId)
     assertThat(projection).isNotNull
     assertThat(projection!!.isFullyActive()).isEqualTo(active)
   }
 
   override fun assertInvalidations(productId: String, tenantId: String, userId: String, reasons: List<String>) {
-    assertThat(invalidations.recorded(productId, tenantId, userId).map { it.reason }).containsExactlyElementsOf(reasons)
+    val membershipId = membershipPathId(tenantId, userId)
+    assertThat(invalidations.recorded(productId, tenantId, membershipId).map { it.reason }).containsExactlyElementsOf(reasons)
   }
 
   override fun assertNoInvalidation(productId: String, tenantId: String, userId: String) {
-    assertThat(invalidations.recorded(productId, tenantId, userId)).isEmpty()
+    val membershipId = membershipPathId(tenantId, userId)
+    assertThat(invalidations.recorded(productId, tenantId, membershipId)).isEmpty()
   }
 
   private fun postMembership(
@@ -219,28 +225,33 @@ class MembershipIntegrationTester(
       post("/api/v1/tenants/$tenantId/memberships")
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
-        .content("""{"userId":"$userId","roles":[${roles.joinToString(",") { "\"$it\"" }}]}""")
+        .content("""{"externalId":"$userId","roles":[${roles.joinToString(",") { "\"$it\"" }}]}""")
         .with(humanJwt(clientId, subject)),
     )
 
   private fun postAction(clientId: String, subject: String, tenantId: String, userId: String, action: String) =
     mockMvc.perform(
-      post("/api/v1/tenants/$tenantId/memberships/$userId/$action")
+      post("/api/v1/tenants/$tenantId/memberships/${membershipPathId(tenantId, userId)}/$action")
         .accept(MediaType.APPLICATION_JSON)
         .with(humanJwt(clientId, subject)),
     )
 
   private fun readOne(result: org.springframework.test.web.servlet.ResultActions): MembershipTesterResult {
     val body = result.andExpect(status().isOk).andReturn().response.contentAsString
-    return MembershipTesterResult(toDomain(objectMapper.readValue(body, MembershipResponse::class.java)))
+    val dto = objectMapper.readValue(body, MembershipResponse::class.java)
+    membershipIdByExternal["${dto.tenantId}:${dto.externalId}"] = dto.membershipId
+    return MembershipTesterResult(toDomain(dto))
   }
+
+  private fun membershipPathId(tenantId: String, externalId: String): String =
+    membershipIdByExternal["$tenantId:$externalId"] ?: externalId
 
   private fun toDomain(dto: MembershipResponse): Membership =
     Membership(
       membershipId = dto.membershipId,
       productId = dto.productId,
       tenantId = dto.tenantId,
-      userId = dto.userId,
+      externalId = dto.externalId,
       roles = dto.roles.toSet(),
       state = MembershipState.valueOf(dto.state.name),
       origin = MembershipOrigin.valueOf(dto.origin.name),

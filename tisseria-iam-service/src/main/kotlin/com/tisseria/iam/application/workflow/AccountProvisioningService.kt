@@ -40,24 +40,36 @@ class AccountProvisioningService(
     email: String,
     password: String,
     consumerReference: String,
+    membershipUsername: String?,
+    firstName: String?,
+    lastName: String?,
+    phoneNumber: String?,
   ): ProvisionedAccount {
     val productId = resolveProduct(caller)
     val reference = required(consumerReference, "consumerReference")
+    val profile = if (listOf(membershipUsername, firstName, lastName, phoneNumber).any { it != null }) {
+      Profile(
+        required(membershipUsername.orEmpty(), "membershipUsername"),
+        required(firstName.orEmpty(), "firstName"),
+        required(lastName.orEmpty(), "lastName"),
+        phoneNumber?.let { required(it, "phoneNumber") },
+      )
+    } else null
     references.find(productId, reference)?.let { existing ->
-      if (ensureMembership(existing)) {
+      if (ensureMembership(existing, profile)) {
         log.info(
-          "iam.account.membership_resumed product={} tenant={} user={} reference={}",
+          "iam.account.membership_resumed product={} tenant={} membershipId={} reference={}",
           existing.productId,
           existing.tenantId,
-          existing.userId,
+          existing.membershipId,
           existing.consumerReference,
         )
       } else {
         log.info(
-          "iam.account.reused product={} tenant={} user={} reference={}",
+          "iam.account.reused product={} tenant={} membershipId={} reference={}",
           existing.productId,
           existing.tenantId,
-          existing.userId,
+          existing.membershipId,
           existing.consumerReference,
         )
       }
@@ -71,12 +83,12 @@ class AccountProvisioningService(
         ?: throw IamException(IamErrorCode.UNKNOWN_PRODUCT, "Unknown or unconfigured product")
     val principal = principalRole(productId)
     val subject = identities.openHumanIdentity(client, normalizedUser, password, normalizedEmail)
+    val membershipId = membershipIds.next()
     val account =
       ProvisionedAccount(
         productId = productId,
-        userId = accountIds.nextUserId(),
         tenantId = accountIds.nextTenantId(),
-        membershipId = membershipIds.next(),
+        membershipId = membershipId,
         subject = subject,
         consumerReference = reference,
         role = principal,
@@ -86,16 +98,16 @@ class AccountProvisioningService(
       ProductIdentityMapping(
         productId = account.productId,
         subject = account.subject,
-        userId = account.userId,
+        membershipId = account.membershipId,
       ),
     )
     references.save(account)
-    ensureMembership(account)
+    ensureMembership(account, profile)
     log.info(
-      "iam.account.provisioned product={} tenant={} user={} reference={}",
+      "iam.account.provisioned product={} tenant={} membershipId={} reference={}",
       account.productId,
       account.tenantId,
-      account.userId,
+      account.membershipId,
       account.consumerReference,
     )
     return account
@@ -123,8 +135,10 @@ class AccountProvisioningService(
     return productId
   }
 
-  private fun ensureMembership(account: ProvisionedAccount): Boolean {
-    if (memberships.find(account.productId, account.tenantId, account.userId) != null) {
+  private data class Profile(val username: String, val firstName: String, val lastName: String, val phoneNumber: String?)
+
+  private fun ensureMembership(account: ProvisionedAccount, profile: Profile?): Boolean {
+    if (memberships.findByExternalId(account.productId, account.tenantId, account.subject) != null) {
       return false
     }
     memberships.save(
@@ -132,11 +146,15 @@ class AccountProvisioningService(
         membershipId = account.membershipId,
         productId = account.productId,
         tenantId = account.tenantId,
-        userId = account.userId,
+        externalId = account.subject,
         roles = setOf(account.role),
         state = MembershipState.ACTIVE,
         origin = MembershipOrigin.ACCOUNT_OPENING,
         securityIdentifiers = setOf(account.subject),
+        username = profile?.username,
+        firstName = profile?.firstName,
+        lastName = profile?.lastName,
+        phoneNumber = profile?.phoneNumber,
       ),
     )
     return true

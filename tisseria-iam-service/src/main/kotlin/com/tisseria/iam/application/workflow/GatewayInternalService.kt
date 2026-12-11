@@ -9,13 +9,13 @@ import com.tisseria.iam.domain.model.RegisteredClient
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
-import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import org.slf4j.LoggerFactory
 
 class GatewayInternalService(
   private val humanClientRegistry: HumanClientProductRegistrySpi,
   private val machineClientRegistry: MachineClientProductRegistrySpi,
-  private val identityMappings: ProductIdentityMappingSpi,
+  private val memberships: MembershipRepositorySpi,
   private val requiredScope: String = DEFAULT_REQUIRED_SCOPE,
 ) : GatewayInternalApi {
 
@@ -51,17 +51,26 @@ class GatewayInternalService(
     if (normalizedProduct.isEmpty() || normalizedSubject.isEmpty()) {
       throw IamException(IamErrorCode.INVALID_REQUEST, "productId and subject are required")
     }
-    val mapping =
-      identityMappings.findByProductAndSubject(normalizedProduct, normalizedSubject)
-        ?.takeIf { it.active }
-        ?: run {
-          log.warn("iam.internal.identity.not_found product={}", normalizedProduct)
-          throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No active internal identity for product and subject")
-        }
-    return mapping.copy(productId = mapping.productId.trim().lowercase())
+    val activeMemberships = memberships.listActiveByProductAndExternalId(normalizedProduct, normalizedSubject)
+    return when (activeMemberships.size) {
+      0 -> {
+        log.warn("iam.internal.identity.not_found product={}", normalizedProduct)
+        throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No active membership for product and subject")
+      }
+      1 ->
+        ProductIdentityMapping(
+          productId = normalizedProduct,
+          subject = normalizedSubject,
+          membershipId = activeMemberships.single().membershipId,
+        )
+      else -> {
+        log.warn("iam.internal.identity.ambiguous product={} subject={}", normalizedProduct, normalizedSubject)
+        throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "Multiple active memberships for product and subject")
+      }
+    }
   }
 
-  fun authorizeMachineCaller(callerClaims: UserTokenClaims) {
+  override fun authorizeMachineCaller(callerClaims: UserTokenClaims) {
     requireAuthorizedMachineCaller(callerClaims)
   }
 

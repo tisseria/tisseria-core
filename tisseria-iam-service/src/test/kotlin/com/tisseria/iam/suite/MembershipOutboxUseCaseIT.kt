@@ -72,16 +72,17 @@ class MembershipOutboxUseCaseIT(
   @Test
   fun `a suspension writes the membership and the outbox envelope in one transaction`() {
     seed()
-    create("user-ada", "sub-ada")
-    create("user-ben", "sub-ada")
+    create("sub-ada", "sub-ada")
+    create("sub-ben", "sub-ada")
+    val adaMembershipId = memberships.findByExternalId("escalia", TENANT, "sub-ada")!!.membershipId
 
     mockMvc.perform(
-      post("/api/v1/tenants/$TENANT/memberships/user-ada/suspend")
+      post("/api/v1/tenants/$TENANT/memberships/$adaMembershipId/suspend")
         .accept(MediaType.APPLICATION_JSON)
         .with(humanJwt("sub-ben")),
     ).andExpect(status().isOk)
 
-    assertThat(memberships.find("escalia", TENANT, "user-ada")!!.state).isEqualTo(MembershipState.SUSPENDED)
+    assertThat(memberships.findByExternalId("escalia", TENANT, "sub-ada")!!.state).isEqualTo(MembershipState.SUSPENDED)
     val documents = outboxDocuments()
     assertThat(documents).hasSize(1)
     val document = documents.single()
@@ -91,7 +92,7 @@ class MembershipOutboxUseCaseIT(
     val payload = document.getString("payload")
     assertThat(payload).contains("\"eventType\":\"AccessContextInvalidated\"")
     assertThat(payload).contains("\"reason\":\"MEMBERSHIP_SUSPENDED\"")
-    assertThat(payload).contains("\"userId\":\"user-ada\"")
+    assertThat(payload).contains("\"membershipId\":\"$adaMembershipId\"")
     assertThat(payload).contains("\"invalidationId\":\"${document.getString("_id")}\"")
     assertThat(payload).doesNotContain("roles")
   }
@@ -103,7 +104,7 @@ class MembershipOutboxUseCaseIT(
         membershipId = "mbr-rollback",
         productId = "escalia",
         tenantId = TENANT,
-        userId = "user-rollback",
+        externalId = "sub-rollback",
         roles = setOf("OWNER"),
         state = MembershipState.ACTIVE,
         origin = MembershipOrigin.GRANTED,
@@ -116,7 +117,7 @@ class MembershipOutboxUseCaseIT(
             invalidationId = "inv-rollback",
             productId = "escalia",
             tenantId = TENANT,
-            userId = "user-rollback",
+            membershipId = "mbr-rollback",
             occurredAt = Instant.parse("2026-12-04T12:00:00Z"),
             reason = AccessContextInvalidated.MEMBERSHIP_REMOVED,
           ),
@@ -125,7 +126,7 @@ class MembershipOutboxUseCaseIT(
       }
     }.isInstanceOf(IllegalStateException::class.java)
 
-    assertThat(memberships.find("escalia", TENANT, "user-rollback")).isNull()
+    assertThat(memberships.findByExternalId("escalia", TENANT, "sub-rollback")).isNull()
     assertThat(outboxDocuments().map { it.getString("_id") }).doesNotContain("inv-rollback")
   }
 
@@ -136,8 +137,8 @@ class MembershipOutboxUseCaseIT(
       .into(mutableListOf())
 
   private fun seed() {
-    identities.register(ProductIdentityMapping("escalia", "sub-ada", "user-ada"))
-    identities.register(ProductIdentityMapping("escalia", "sub-ben", "user-ben"))
+    identities.register(ProductIdentityMapping("escalia", "sub-ada", "mbr-ada"))
+    identities.register(ProductIdentityMapping("escalia", "sub-ben", "mbr-ben"))
     roles.save(
       ProductRole(
         productId = "escalia",
@@ -152,12 +153,12 @@ class MembershipOutboxUseCaseIT(
     catalogs.put(ProductPermissionCatalog("escalia", emptyMap()))
   }
 
-  private fun create(userId: String, callerSubject: String) {
+  private fun create(externalId: String, callerSubject: String) {
     mockMvc.perform(
       post("/api/v1/tenants/$TENANT/memberships")
         .contentType(MediaType.APPLICATION_JSON)
         .accept(MediaType.APPLICATION_JSON)
-        .content("""{"userId":"$userId","roles":["OWNER"]}""")
+        .content("""{"externalId":"$externalId","roles":["OWNER"]}""")
         .with(humanJwt(callerSubject)),
     ).andExpect(status().isOk)
   }

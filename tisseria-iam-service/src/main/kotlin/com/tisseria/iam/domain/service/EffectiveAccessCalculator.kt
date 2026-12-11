@@ -73,7 +73,6 @@ class EffectiveAccessCalculator {
     return AccessContext(
       productId = membership.productId.trim().lowercase(),
       tenantId = membership.tenantId.trim(),
-      userId = membership.userId.trim(),
       membershipId = membership.membershipId.trim(),
       roles = membership.roles.map { it.trim() }.filter { it.isNotEmpty() }.sorted().distinct(),
       effectivePermissions = effective,

@@ -11,21 +11,21 @@ object MembershipRules {
 
   fun wouldRemoveLastActivePrincipal(
     memberships: List<Membership>,
-    targetUserId: String,
+    targetMembershipId: String,
     nextState: MembershipState,
     nextRoles: Set<String>,
     principalRole: String,
   ): Boolean {
     val targetIsActivePrincipal =
       memberships.any { membership ->
-        membership.userId == targetUserId && holdsPrincipal(membership, principalRole)
+        membership.membershipId == targetMembershipId && holdsPrincipal(membership, principalRole)
       }
     if (!targetIsActivePrincipal) {
       return false
     }
     val anotherActivePrincipal =
       memberships.any { membership ->
-        membership.userId != targetUserId && holdsPrincipal(membership, principalRole)
+        membership.membershipId != targetMembershipId && holdsPrincipal(membership, principalRole)
       }
     val targetRemainsPrincipal = nextState == MembershipState.ACTIVE && principalRole in nextRoles
     return !anotherActivePrincipal && !targetRemainsPrincipal

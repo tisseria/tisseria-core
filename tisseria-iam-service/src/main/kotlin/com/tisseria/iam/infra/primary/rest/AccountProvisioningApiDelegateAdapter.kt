@@ -25,6 +25,10 @@ class AccountProvisioningApiDelegateAdapter(
         email = provisionAccountRequest.email,
         password = provisionAccountRequest.password,
         consumerReference = provisionAccountRequest.consumerReference,
+        membershipUsername = provisionAccountRequest.membershipUsername,
+        firstName = provisionAccountRequest.firstName,
+        lastName = provisionAccountRequest.lastName,
+        phoneNumber = provisionAccountRequest.phoneNumber,
       )
     return ResponseEntity.ok(openApiConverter.convert(account))
   }

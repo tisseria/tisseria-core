@@ -15,12 +15,12 @@ class InMemoryAccessInvalidationOutbox : AccessInvalidationOutboxSpi {
     order.add(normalized.invalidationId)
   }
 
-  fun recorded(productId: String, tenantId: String, userId: String): List<AccessContextInvalidated> {
+  fun recorded(productId: String, tenantId: String, membershipId: String): List<AccessContextInvalidated> {
     val product = productId.trim().lowercase()
     val tenant = tenantId.trim()
-    val user = userId.trim()
+    val membership = membershipId.trim()
     return order.mapNotNull { rows[it] }
-      .filter { it.productId == product && it.tenantId == tenant && it.userId == user }
+      .filter { it.productId == product && it.tenantId == tenant && it.membershipId == membership }
   }
 
   fun clear() {

@@ -13,10 +13,9 @@ class InMemoryProductIdentityMappingStore : ProductIdentityMappingSpi {
   override fun findByProductAndSubject(productId: String, subject: String): ProductIdentityMapping? =
     mappings[Key(productId.trim().lowercase(), subject.trim())]
 
-  override fun findByProductAndUserId(productId: String, userId: String): ProductIdentityMapping? {
-    val product = productId.trim().lowercase()
-    val user = userId.trim()
-    return mappings.values.firstOrNull { it.productId == product && it.userId == user }
+  fun findBySubject(subject: String): ProductIdentityMapping? {
+    val value = subject.trim()
+    return mappings.values.firstOrNull { it.subject == value }
   }
 
   override fun save(mapping: ProductIdentityMapping) = register(mapping)

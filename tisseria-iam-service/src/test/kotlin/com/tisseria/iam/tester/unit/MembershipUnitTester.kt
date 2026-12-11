@@ -4,6 +4,7 @@ import com.tisseria.iam.application.workflow.MembershipService
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.ProductIdentityMapping
+import com.tisseria.iam.domain.model.PublicRecordCode
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.InvalidationIdGeneratorSpi
@@ -65,7 +66,7 @@ class MembershipUnitTester : MembershipTester {
       identities = identities,
       memberships = memberships,
       roles = roles,
-      ids = MembershipIdGeneratorSpi { "mbr-${++sequence}" },
+      ids = MembershipIdGeneratorSpi { PublicRecordCode.fromIndex('M', ++sequence) },
       unitOfWork = DirectMembershipUnitOfWork(),
       invalidations = invalidations,
       invalidationIds = InvalidationIdGeneratorSpi { "inv-${++invalidationSequence}" },
@@ -107,16 +108,16 @@ class MembershipUnitTester : MembershipTester {
     MembershipListTesterResult(service.list(claims(clientId, subject), tenantId))
 
   override fun get(clientId: String, subject: String, tenantId: String, userId: String): MembershipTesterResult =
-    MembershipTesterResult(service.get(claims(clientId, subject), tenantId, userId))
+    MembershipTesterResult(service.get(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)))
 
   override fun suspend(clientId: String, subject: String, tenantId: String, userId: String): MembershipTesterResult =
-    MembershipTesterResult(service.suspend(claims(clientId, subject), tenantId, userId))
+    MembershipTesterResult(service.suspend(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)))
 
   override fun activate(clientId: String, subject: String, tenantId: String, userId: String): MembershipTesterResult =
-    MembershipTesterResult(service.activate(claims(clientId, subject), tenantId, userId))
+    MembershipTesterResult(service.activate(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)))
 
   override fun remove(clientId: String, subject: String, tenantId: String, userId: String): MembershipTesterResult =
-    MembershipTesterResult(service.remove(claims(clientId, subject), tenantId, userId))
+    MembershipTesterResult(service.remove(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)))
 
   override fun replaceRoles(
     clientId: String,
@@ -125,7 +126,9 @@ class MembershipUnitTester : MembershipTester {
     userId: String,
     roles: Set<String>,
   ): MembershipTesterResult =
-    MembershipTesterResult(service.replaceRoles(claims(clientId, subject), tenantId, userId, roles))
+    MembershipTesterResult(
+      service.replaceRoles(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId), roles),
+    )
 
   override fun assertCreateFails(
     clientId: String,
@@ -142,7 +145,7 @@ class MembershipUnitTester : MembershipTester {
     tenantId: String,
     userId: String,
     expected: IamErrorCode,
-  ) = assertCode(expected) { service.suspend(claims(clientId, subject), tenantId, userId) }
+  ) = assertCode(expected) { service.suspend(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)) }
 
   override fun assertRemoveFails(
     clientId: String,
@@ -150,7 +153,7 @@ class MembershipUnitTester : MembershipTester {
     tenantId: String,
     userId: String,
     expected: IamErrorCode,
-  ) = assertCode(expected) { service.remove(claims(clientId, subject), tenantId, userId) }
+  ) = assertCode(expected) { service.remove(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)) }
 
   override fun assertReplaceRolesFails(
     clientId: String,
@@ -159,7 +162,10 @@ class MembershipUnitTester : MembershipTester {
     userId: String,
     roles: Set<String>,
     expected: IamErrorCode,
-  ) = assertCode(expected) { service.replaceRoles(claims(clientId, subject), tenantId, userId, roles) }
+  ) =
+    assertCode(expected) {
+      service.replaceRoles(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId), roles)
+    }
 
   override fun assertGetFails(
     clientId: String,
@@ -167,21 +173,32 @@ class MembershipUnitTester : MembershipTester {
     tenantId: String,
     userId: String,
     expected: IamErrorCode,
-  ) = assertCode(expected) { service.get(claims(clientId, subject), tenantId, userId) }
+  ) = assertCode(expected) { service.get(claims(clientId, subject), tenantId, resolveMembershipId(clientId, tenantId, userId)) }
 
   override fun assertProjection(productId: String, tenantId: String, userId: String, active: Boolean) {
-    val projection = memberships.findMembership(productId, tenantId, userId)
+    val projection = memberships.findMembershipByExternalId(productId, tenantId, userId)
     assertThat(projection).isNotNull
     assertThat(projection!!.isFullyActive()).isEqualTo(active)
   }
 
   override fun assertInvalidations(productId: String, tenantId: String, userId: String, reasons: List<String>) {
-    assertThat(invalidations.recorded(productId, tenantId, userId).map { it.reason }).containsExactlyElementsOf(reasons)
+    val membershipId = resolveMembershipIdByProduct(productId, tenantId, userId)
+    assertThat(invalidations.recorded(productId, tenantId, membershipId).map { it.reason }).containsExactlyElementsOf(reasons)
   }
 
   override fun assertNoInvalidation(productId: String, tenantId: String, userId: String) {
-    assertThat(invalidations.recorded(productId, tenantId, userId)).isEmpty()
+    val membershipId = resolveMembershipIdByProduct(productId, tenantId, userId)
+    assertThat(invalidations.recorded(productId, tenantId, membershipId)).isEmpty()
   }
+
+  private fun resolveMembershipId(clientId: String, tenantId: String, externalId: String): String {
+    val productId = humanClients[clientId] ?: error("unknown client")
+    return resolveMembershipIdByProduct(productId, tenantId, externalId)
+  }
+
+  private fun resolveMembershipIdByProduct(productId: String, tenantId: String, externalId: String): String =
+    memberships.findByExternalId(productId, tenantId, externalId)?.membershipId
+      ?: error("No membership for $productId/$tenantId/$externalId")
 
   private fun assertCode(expected: IamErrorCode, call: () -> Unit) {
     assertThatThrownBy { call() }

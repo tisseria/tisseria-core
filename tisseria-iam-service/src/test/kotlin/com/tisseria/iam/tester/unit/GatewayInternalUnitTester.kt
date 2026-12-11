@@ -3,11 +3,14 @@ package com.tisseria.iam.tester.unit
 import com.tisseria.iam.application.workflow.GatewayInternalService
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
+import com.tisseria.iam.domain.model.Membership
+import com.tisseria.iam.domain.model.MembershipOrigin
+import com.tisseria.iam.domain.model.MembershipState
 import com.tisseria.iam.domain.model.ProductIdentityMapping
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
-import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.tester.GatewayInternalTester
 import com.tisseria.iam.testutil.fluent.ClientRegistryTesterResult
 import com.tisseria.iam.testutil.fluent.ResolvedIdentityTesterResult
@@ -47,21 +50,45 @@ class GatewayInternalUnitTester : GatewayInternalTester {
       override fun registeredMachineClientIds(): Set<String> = machineClients.keys
     }
 
-  private val identityStore = InMemoryProductIdentityMappingStore()
+  private val memberships = InMemoryMembershipStore()
 
   private val service =
     GatewayInternalService(
       humanClientRegistry = humanRegistry,
       machineClientRegistry = machineRegistry,
-      identityMappings = identityStore,
+      memberships = memberships,
     )
 
   override fun clear() {
-    identityStore.clear()
+    memberships.clear()
   }
 
   override fun givenIdentityMapping(mapping: ProductIdentityMapping) {
-    identityStore.register(mapping)
+    if (mapping.active) {
+      memberships.save(
+        Membership(
+          membershipId = mapping.membershipId,
+          productId = mapping.productId,
+          tenantId = "tenant-resolve",
+          externalId = mapping.subject,
+          roles = setOf("OWNER"),
+          state = MembershipState.ACTIVE,
+          origin = MembershipOrigin.GRANTED,
+        ),
+      )
+    } else {
+      memberships.save(
+        Membership(
+          membershipId = mapping.membershipId,
+          productId = mapping.productId,
+          tenantId = "tenant-resolve",
+          externalId = mapping.subject,
+          roles = setOf("OWNER"),
+          state = MembershipState.SUSPENDED,
+          origin = MembershipOrigin.GRANTED,
+        ),
+      )
+    }
   }
 
   override fun listClientsAsGateway(): ClientRegistryTesterResult =

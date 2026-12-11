@@ -39,7 +39,7 @@ interface EffectiveAccessTester {
 
   fun resolveAsMachine(
     clientId: String,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
     scopes: List<String> = listOf("access-context.resolve"),
   ): EffectiveAccessTesterResult
@@ -54,7 +54,7 @@ interface EffectiveAccessTester {
 
   fun assertMachineCallFails(
     clientId: String,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
     scopes: List<String>,
     expected: IamErrorCode,

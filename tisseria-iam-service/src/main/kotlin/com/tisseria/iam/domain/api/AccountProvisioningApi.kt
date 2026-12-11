@@ -10,5 +10,9 @@ interface AccountProvisioningApi {
     email: String,
     password: String,
     consumerReference: String,
+    membershipUsername: String? = null,
+    firstName: String? = null,
+    lastName: String? = null,
+    phoneNumber: String? = null,
   ): ProvisionedAccount
 }

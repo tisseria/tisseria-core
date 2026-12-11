@@ -19,9 +19,10 @@ class ConfigHumanLoginClientRegistry(
     val userPoolId = properties.userPoolId.trim()
     if (secret.isEmpty()) {
       log.warn(
-        "iam.cognito.human_client_secret_missing product={} clientId={} env=TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET",
+        "iam.local.human_client_secret_missing product={} clientId={} env={}_HUMAN_CLIENT_SECRET",
         productCode.trim().lowercase(),
         clientId,
+        productCode.trim().uppercase(),
       )
       return null
     }

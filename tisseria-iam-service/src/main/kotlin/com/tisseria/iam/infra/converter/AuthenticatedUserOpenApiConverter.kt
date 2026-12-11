@@ -15,5 +15,6 @@ class AuthenticatedUserOpenApiConverter {
       email = user.email,
       username = user.username,
       productCode = user.productCode,
+      membershipUsername = user.membershipUsername,
     )
 }

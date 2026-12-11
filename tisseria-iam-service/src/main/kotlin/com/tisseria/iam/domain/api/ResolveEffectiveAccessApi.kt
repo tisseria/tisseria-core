@@ -6,5 +6,5 @@ import com.tisseria.iam.domain.model.UserTokenClaims
 interface ResolveEffectiveAccessApi {
   fun resolveForHuman(callerClaims: UserTokenClaims, tenantId: String): AccessContext
 
-  fun resolveForMachine(callerClaims: UserTokenClaims, targetUserId: String, tenantId: String): AccessContext
+  fun resolveForMachine(callerClaims: UserTokenClaims, targetMembershipId: String, tenantId: String): AccessContext
 }

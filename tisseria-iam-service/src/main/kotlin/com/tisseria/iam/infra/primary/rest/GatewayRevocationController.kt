@@ -1,7 +1,7 @@
 package com.tisseria.iam.infra.primary.rest
 
 import com.tisseria.iam.application.workflow.AccountAccessGuard
-import com.tisseria.iam.application.workflow.GatewayInternalService
+import com.tisseria.iam.domain.api.GatewayInternalApi
 import com.tisseria.iam.infra.security.toUserTokenClaims
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.context.SecurityContextHolder
@@ -19,7 +19,7 @@ data class GatewayRevocationResponse(
 @RestController
 @RequestMapping("/internal/v1/revocations")
 class GatewayRevocationController(
-  private val gatewayInternalService: GatewayInternalService,
+  private val gatewayInternalApi: GatewayInternalApi,
   private val accountAccessGuard: AccountAccessGuard,
 ) {
   @GetMapping("/check")
@@ -27,7 +27,7 @@ class GatewayRevocationController(
     @RequestParam subject: String,
     @RequestParam issuedAt: Instant?,
   ): ResponseEntity<GatewayRevocationResponse> {
-    gatewayInternalService.authorizeMachineCaller(currentJwt().token.toUserTokenClaims())
+    gatewayInternalApi.authorizeMachineCaller(currentJwt().token.toUserTokenClaims())
     val revoked =
       runCatching {
         accountAccessGuard.assertTokenAllowed(null, subject, issuedAt)

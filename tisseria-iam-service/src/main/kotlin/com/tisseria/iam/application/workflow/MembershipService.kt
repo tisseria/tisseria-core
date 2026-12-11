@@ -40,116 +40,122 @@ class MembershipService(
     requireActiveMember(actor, tenant)
     return memberships.listByTenant(actor.productId, tenant)
       .filter { it.state != MembershipState.REMOVED }
-      .sortedBy { it.userId }
+      .sortedBy { it.membershipId }
   }
 
-  override fun get(caller: UserTokenClaims, tenantId: String, userId: String): Membership {
+  override fun get(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership {
     val actor = resolveCaller(caller, tenantId)
     val tenant = requireId(tenantId, "tenantId")
     requireActiveMember(actor, tenant)
-    return requireVisible(actor.productId, tenant, requireId(userId, "userId"))
+    return requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
   }
 
-  override fun create(caller: UserTokenClaims, tenantId: String, userId: String, roles: Set<String>): Membership {
-    val actor = resolveCaller(caller, tenantId)
+  override fun create(caller: UserTokenClaims, tenantId: String, externalId: String, roles: Set<String>): Membership {
     val tenant = requireId(tenantId, "tenantId")
-    val targetUserId = requireId(userId, "userId")
-    val existing = memberships.find(actor.productId, tenant, targetUserId)
+    val targetExternalId = requireId(externalId, "externalId")
+    val productId = resolveHumanProductId(caller)
+    val principal = principalRole(productId, tenant)
+    val opening = activePrincipals(productId, tenant, principal).isEmpty()
+    val actor =
+      if (opening) {
+        openingCaller(caller, productId, targetExternalId)
+      } else {
+        resolveCaller(caller, tenantId)
+      }
+    val existing = memberships.findByExternalId(productId, tenant, targetExternalId)
     if (existing != null && existing.state != MembershipState.REMOVED) {
       requireActiveMember(actor, tenant)
       return existing
     }
     if (existing?.state == MembershipState.REMOVED) {
       requireActiveMember(actor, tenant)
-      reject("illegal_transition", actor.productId, tenant)
+      reject("illegal_transition", productId, tenant)
       throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "A removed membership cannot be reopened")
     }
-    val principal = principalRole(actor.productId, tenant)
-    val opening = activePrincipals(actor.productId, tenant, principal).isEmpty()
     val requestedRoles = if (opening) MembershipRules.normalizeRoles(roles) else requireRoles(roles)
     val effectiveRoles = if (opening) requestedRoles + principal else requestedRoles
     ensureKnownRoles(actor.productId, tenant, effectiveRoles)
-    authorizeCreate(actor, tenant, targetUserId, opening, principal)
+    authorizeCreate(actor, tenant, targetExternalId, opening, principal)
     val created =
       Membership(
         membershipId = ids.next(),
-        productId = actor.productId,
+        productId = productId,
         tenantId = tenant,
-        userId = targetUserId,
+        externalId = targetExternalId,
         roles = effectiveRoles,
         state = MembershipState.ACTIVE,
         origin = if (opening) MembershipOrigin.ACCOUNT_OPENING else MembershipOrigin.GRANTED,
+        securityIdentifiers = setOf(targetExternalId),
+        createdAt = clock.instant(),
       )
     memberships.save(created)
     log.info(
-      "iam.membership.created product={} tenant={} user={} membershipId={} origin={}",
+      "iam.membership.created product={} tenant={} membershipId={} externalId={} origin={}",
       created.productId,
       created.tenantId,
-      created.userId,
       created.membershipId,
+      created.externalId,
       created.origin,
     )
     return created.normalized()
   }
 
-  override fun suspend(caller: UserTokenClaims, tenantId: String, userId: String): Membership {
+  override fun suspend(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership {
     val actor = resolveCaller(caller, tenantId)
     val tenant = requireId(tenantId, "tenantId")
     requirePrincipal(actor, tenant)
-    val target = requireVisible(actor.productId, tenant, requireId(userId, "userId"))
+    val target = requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
     if (target.state != MembershipState.ACTIVE) {
       reject("illegal_transition", actor.productId, tenant)
       throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Only an active membership can be suspended")
     }
-    return transition(target, MembershipState.SUSPENDED, target.roles, "iam.membership.suspended product={} tenant={} user={}")
+    return transition(target, MembershipState.SUSPENDED, target.roles, "iam.membership.suspended product={} tenant={} membershipId={}")
   }
 
-  override fun activate(caller: UserTokenClaims, tenantId: String, userId: String): Membership {
+  override fun activate(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership {
     val actor = resolveCaller(caller, tenantId)
     val tenant = requireId(tenantId, "tenantId")
     requirePrincipal(actor, tenant)
-    val target = requireVisible(actor.productId, tenant, requireId(userId, "userId"))
+    val target = requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
     if (target.state != MembershipState.SUSPENDED) {
       reject("illegal_transition", actor.productId, tenant)
       throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Only a suspended membership can be activated")
     }
-    return transition(target, MembershipState.ACTIVE, target.roles, "iam.membership.activated product={} tenant={} user={}")
+    return transition(target, MembershipState.ACTIVE, target.roles, "iam.membership.activated product={} tenant={} membershipId={}")
   }
 
-  override fun remove(caller: UserTokenClaims, tenantId: String, userId: String): Membership {
+  override fun remove(caller: UserTokenClaims, tenantId: String, membershipId: String): Membership {
     val actor = resolveCaller(caller, tenantId)
     val tenant = requireId(tenantId, "tenantId")
     requirePrincipal(actor, tenant)
-    val target = requireVisible(actor.productId, tenant, requireId(userId, "userId"))
-    return transition(target, MembershipState.REMOVED, target.roles, "iam.membership.removed product={} tenant={} user={}")
+    val target = requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
+    return transition(target, MembershipState.REMOVED, target.roles, "iam.membership.removed product={} tenant={} membershipId={}")
   }
 
   override fun replaceRoles(
     caller: UserTokenClaims,
     tenantId: String,
-    userId: String,
+    membershipId: String,
     roles: Set<String>,
   ): Membership {
     val actor = resolveCaller(caller, tenantId)
     val tenant = requireId(tenantId, "tenantId")
     requirePrincipal(actor, tenant)
-    val target = requireVisible(actor.productId, tenant, requireId(userId, "userId"))
+    val target = requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
     val requestedRoles = requireRoles(roles)
     ensureKnownRoles(actor.productId, tenant, requestedRoles)
-    val updated =
-      transition(
-        target,
-        target.state,
-        requestedRoles,
-        "iam.membership.roles_changed product={} tenant={} user={} roleCount=${requestedRoles.size}",
-      )
-    return updated
+    return transition(
+      target,
+      target.state,
+      requestedRoles,
+      "iam.membership.roles_changed product={} tenant={} membershipId={} roleCount=${requestedRoles.size}",
+    )
   }
 
   private fun transition(target: Membership, nextState: MembershipState, nextRoles: Set<String>, event: String): Membership {
     val principal = principalRole(target.productId, target.tenantId)
     val current = memberships.listByTenant(target.productId, target.tenantId)
-    if (MembershipRules.wouldRemoveLastActivePrincipal(current, target.userId, nextState, nextRoles, principal)) {
+    if (MembershipRules.wouldRemoveLastActivePrincipal(current, target.membershipId, nextState, nextRoles, principal)) {
       reject("last_principal", target.productId, target.tenantId)
       throw IamException(IamErrorCode.LAST_OWNER_PROTECTED, "The last active principal of the tenant is protected")
     }
@@ -161,13 +167,13 @@ class MembershipService(
           invalidationId = invalidationIds.next(),
           productId = updated.productId,
           tenantId = updated.tenantId,
-          userId = updated.userId,
+          membershipId = updated.membershipId,
           occurredAt = clock.instant(),
           reason = invalidationReason(target, updated),
         ),
       )
     }
-    log.info(event, updated.productId, updated.tenantId, updated.userId)
+    log.info(event, updated.productId, updated.tenantId, updated.membershipId)
     return updated
   }
 
@@ -184,27 +190,27 @@ class MembershipService(
   private fun authorizeCreate(
     actor: Caller,
     tenantId: String,
-    targetUserId: String,
+    targetExternalId: String,
     opening: Boolean,
     principal: String,
   ) {
     if (opening) {
-      if (targetUserId != actor.userId) {
+      if (targetExternalId != actor.externalId) {
         reject("account_opening", actor.productId, tenantId)
         throw IamException(
           IamErrorCode.MEMBERSHIP_CONFLICT,
-          "The account that opens a tenant is the caller's own",
+          "The account that opens a tenant must use the caller externalId",
         )
       }
       return
     }
-    if (activePrincipals(actor.productId, tenantId, principal).none { it.userId == actor.userId }) {
+    if (activePrincipals(actor.productId, tenantId, principal).none { it.membershipId == actor.membershipId }) {
       reject("not_principal", actor.productId, tenantId)
       throw IamException(IamErrorCode.ACCESS_DENIED, "Only an active principal can add a member")
     }
-    val identity = identities.findByProductAndUserId(actor.productId, targetUserId)
+    val identity = identities.findByProductAndSubject(actor.productId, targetExternalId)
     if (identity == null || !identity.active) {
-      throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No active identity for this user in the product")
+      throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No active identity for this externalId in the product")
     }
   }
 
@@ -231,7 +237,10 @@ class MembershipService(
   }
 
   private fun requireActiveMember(actor: Caller, tenantId: String): Membership {
-    val membership = memberships.find(actor.productId, tenantId, actor.userId)
+    if (actor.membershipId.isBlank()) {
+      throw IamException(IamErrorCode.ACCESS_DENIED, "Caller has no active membership on this tenant")
+    }
+    val membership = memberships.findByExternalId(actor.productId, tenantId, actor.externalId)
     if (membership == null || membership.state != MembershipState.ACTIVE) {
       reject("not_member", actor.productId, tenantId)
       throw IamException(IamErrorCode.ACCESS_DENIED, "Caller has no active membership on this tenant")
@@ -249,8 +258,8 @@ class MembershipService(
     return membership
   }
 
-  private fun requireVisible(productId: String, tenantId: String, userId: String): Membership {
-    val membership = memberships.find(productId, tenantId, userId)
+  private fun requireVisible(productId: String, tenantId: String, membershipId: String): Membership {
+    val membership = memberships.findByMembershipId(productId, tenantId, membershipId)
     if (membership == null || membership.state == MembershipState.REMOVED) {
       throw IamException(IamErrorCode.MEMBERSHIP_NOT_FOUND, "Membership was not found")
     }
@@ -273,30 +282,43 @@ class MembershipService(
     return normalized
   }
 
-  private fun resolveCaller(claims: UserTokenClaims, tenantId: String): Caller {
-    if (claims.tokenUse != "access") {
-      throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
-    }
-    val clientId = claims.clientId?.trim().orEmpty()
-    val machineProduct = machineClients.productCodeForMachineClient(clientId)?.trim()?.lowercase()
-    if (machineProduct != null) {
-      reject("machine_token", machineProduct, tenantId.trim())
-      throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Membership administration requires a human access token")
-    }
-    val productId =
-      humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
-        ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
+  private fun openingCaller(claims: UserTokenClaims, productId: String, targetExternalId: String): Caller {
     val subject = claims.subject.trim()
     if (subject.isEmpty()) {
       throw IamException(IamErrorCode.INVALID_REQUEST, "Token subject is required")
     }
-    val identity =
-      identities.findByProductAndSubject(productId, subject)
-        ?: throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No identity for this product and subject")
-    if (!identity.active || identity.userId.isBlank()) {
-      throw IamException(IamErrorCode.ACCESS_DENIED, "Identity is not active")
+  if (subject != targetExternalId.trim()) {
+      throw IamException(
+        IamErrorCode.MEMBERSHIP_CONFLICT,
+        "The account that opens a tenant must use the caller externalId",
+      )
     }
-    return Caller(productId, identity.userId.trim())
+    return Caller(productId, membershipId = "", externalId = subject)
+  }
+
+  private fun resolveHumanProductId(claims: UserTokenClaims): String {
+    if (claims.tokenUse != "access") {
+      throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
+    }
+    val clientId = claims.clientId?.trim().orEmpty()
+    if (machineClients.productCodeForMachineClient(clientId) != null) {
+      throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Membership administration requires a human access token")
+    }
+    return humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
+      ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
+  }
+
+  private fun resolveCaller(claims: UserTokenClaims, tenantId: String): Caller {
+    val productId = resolveHumanProductId(claims)
+    val subject = claims.subject.trim()
+    if (subject.isEmpty()) {
+      throw IamException(IamErrorCode.INVALID_REQUEST, "Token subject is required")
+    }
+    val tenant = tenantId.trim()
+    val membership =
+      memberships.findByExternalId(productId, tenant, subject)
+        ?: throw IamException(IamErrorCode.ACCESS_DENIED, "Caller has no membership on this tenant")
+    return Caller(productId, membership.membershipId, subject)
   }
 
   private fun reject(reason: String, productId: String, tenantId: String) {
@@ -308,7 +330,7 @@ class MembershipService(
     )
   }
 
-  private data class Caller(val productId: String, val userId: String)
+  private data class Caller(val productId: String, val membershipId: String, val externalId: String)
 
   companion object {
     private val log = LoggerFactory.getLogger(MembershipService::class.java)

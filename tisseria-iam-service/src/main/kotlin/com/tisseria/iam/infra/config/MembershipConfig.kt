@@ -11,8 +11,8 @@ import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
+import com.tisseria.iam.infra.secondary.id.SecureRandomPublicCodeGenerator
 import java.time.Clock
-import java.util.UUID
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
@@ -20,8 +20,10 @@ import org.springframework.context.annotation.Configuration
 class MembershipConfig {
 
   @Bean
-  fun membershipIdGenerator(): MembershipIdGeneratorSpi =
-    MembershipIdGeneratorSpi { "mbr-${UUID.randomUUID()}" }
+  fun membershipIdGenerator(): MembershipIdGeneratorSpi {
+    val codes = SecureRandomPublicCodeGenerator()
+    return MembershipIdGeneratorSpi { codes.nextMembershipId() }
+  }
 
   @Bean
   fun membershipApi(

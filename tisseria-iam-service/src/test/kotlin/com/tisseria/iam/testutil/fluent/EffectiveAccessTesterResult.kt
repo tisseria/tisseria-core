@@ -9,10 +9,9 @@ import org.assertj.core.api.Assertions.assertThat
 class EffectiveAccessTesterResult(
   private val context: AccessContext,
 ) {
-  fun assertIdentity(productId: String, tenantId: String, userId: String, membershipId: String): EffectiveAccessTesterResult {
+  fun assertIdentity(productId: String, tenantId: String, membershipId: String): EffectiveAccessTesterResult {
     assertThat(context.productId).isEqualTo(productId)
     assertThat(context.tenantId).isEqualTo(tenantId)
-    assertThat(context.userId).isEqualTo(userId)
     assertThat(context.membershipId).isEqualTo(membershipId)
     return this
   }

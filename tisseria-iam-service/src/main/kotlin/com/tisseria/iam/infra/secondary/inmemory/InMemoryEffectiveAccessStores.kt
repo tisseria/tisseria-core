@@ -20,25 +20,61 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.stereotype.Component
 
 class InMemoryMembershipStore : MembershipRepositorySpi {
-  private val entries = ConcurrentHashMap<Key, Record>()
+  private val byMembershipId = ConcurrentHashMap<String, Record>()
   @Volatile var unavailable: Boolean = false
   @Volatile var failNextSave: Boolean = false
 
-  override fun findMembership(productId: String, tenantId: String, userId: String): ActiveMembership? {
+  override fun findMembershipByMembershipId(productId: String, tenantId: String, membershipId: String): ActiveMembership? {
     if (unavailable) throw IllegalStateException("Membership store unavailable")
-    return entries[key(productId, tenantId, userId)]?.toProjection()
+    return byMembershipId[membershipId.trim()]?.toProjection(productId, tenantId)
   }
 
-  override fun find(productId: String, tenantId: String, userId: String): Membership? {
+  override fun findMembershipByExternalId(productId: String, tenantId: String, externalId: String): ActiveMembership? {
     if (unavailable) throw IllegalStateException("Membership store unavailable")
-    return entries[key(productId, tenantId, userId)]?.membership
+    val subject = externalId.trim()
+    if (subject.isEmpty()) {
+      return null
+    }
+    val product = productId.trim().lowercase()
+    val tenant = tenantId.trim()
+    return byMembershipId.values
+      .firstOrNull { record ->
+        val membership = record.membership
+        membership.productId == product &&
+          membership.tenantId == tenant &&
+          membership.externalId == subject
+      }
+      ?.toProjection(product, tenant)
+  }
+
+  override fun findByMembershipId(productId: String, tenantId: String, membershipId: String): Membership? {
+    if (unavailable) throw IllegalStateException("Membership store unavailable")
+    val record = byMembershipId[membershipId.trim()] ?: return null
+    val membership = record.membership
+    if (membership.productId != productId.trim().lowercase() || membership.tenantId != tenantId.trim()) {
+      return null
+    }
+    return membership
+  }
+
+  override fun findByExternalId(productId: String, tenantId: String, externalId: String): Membership? {
+    if (unavailable) throw IllegalStateException("Membership store unavailable")
+    val subject = externalId.trim()
+    if (subject.isEmpty()) {
+      return null
+    }
+    val product = productId.trim().lowercase()
+    val tenant = tenantId.trim()
+    return byMembershipId.values
+      .map { it.membership }
+      .firstOrNull { it.productId == product && it.tenantId == tenant && it.externalId == subject }
   }
 
   override fun listByTenant(productId: String, tenantId: String): List<Membership> {
     if (unavailable) throw IllegalStateException("Membership store unavailable")
     val product = productId.trim().lowercase()
     val tenant = tenantId.trim()
-    return entries.values
+    return byMembershipId.values
       .map { it.membership }
       .filter { it.productId == product && it.tenantId == tenant }
   }
@@ -46,7 +82,23 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
   override fun listByProduct(productId: String): List<Membership> {
     if (unavailable) throw IllegalStateException("Membership store unavailable")
     val product = productId.trim().lowercase()
-    return entries.values.map { it.membership }.filter { it.productId == product }
+    return byMembershipId.values.map { it.membership }.filter { it.productId == product }
+  }
+
+  override fun listActiveByProductAndExternalId(productId: String, externalId: String): List<Membership> {
+    if (unavailable) throw IllegalStateException("Membership store unavailable")
+    val product = productId.trim().lowercase()
+    val subject = externalId.trim()
+    if (subject.isEmpty()) {
+      return emptyList()
+    }
+    return byMembershipId.values
+      .map { it.membership }
+      .filter { membership ->
+        membership.productId == product &&
+          membership.externalId == subject &&
+          membership.state == MembershipState.ACTIVE
+      }
   }
 
   override fun save(membership: Membership) {
@@ -55,9 +107,8 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
       throw IllegalStateException("Membership store unavailable")
     }
     val normalized = membership.normalized()
-    val key = key(normalized.productId, normalized.tenantId, normalized.userId)
-    val previous = entries[key]
-    entries[key] =
+    val previous = byMembershipId[normalized.membershipId]
+    byMembershipId[normalized.membershipId] =
       Record(
         membership = normalized,
         userActive = previous?.userActive ?: true,
@@ -67,19 +118,23 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
 
   fun put(membership: ActiveMembership) {
     val normalized = membership.copy(productId = membership.productId.trim().lowercase())
+    val external =
+      normalized.externalId.trim().ifEmpty {
+        normalized.securityIdentifiers.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+      }
     val state = if (normalized.membershipActive) MembershipState.ACTIVE else MembershipState.SUSPENDED
-    entries[key(normalized.productId, normalized.tenantId, normalized.userId)] =
+    byMembershipId[normalized.membershipId.trim()] =
       Record(
         membership =
           Membership(
             membershipId = normalized.membershipId.trim(),
             productId = normalized.productId,
             tenantId = normalized.tenantId.trim(),
-            userId = normalized.userId.trim(),
             roles = normalized.roles,
             state = state,
             origin = MembershipOrigin.GRANTED,
             securityIdentifiers = normalized.securityIdentifiers,
+            externalId = external,
           ).normalized(),
         userActive = normalized.userActive,
         tenantActive = normalized.tenantActive,
@@ -87,34 +142,33 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
   }
 
   fun clear() {
-    entries.clear()
+    byMembershipId.clear()
     unavailable = false
     failNextSave = false
   }
-
-  private fun key(productId: String, tenantId: String, userId: String) =
-    Key(productId.trim().lowercase(), tenantId.trim(), userId.trim())
 
   private data class Record(
     val membership: Membership,
     val userActive: Boolean,
     val tenantActive: Boolean,
   ) {
-    fun toProjection(): ActiveMembership =
-      ActiveMembership(
+    fun toProjection(productId: String, tenantId: String): ActiveMembership? {
+      if (membership.productId != productId.trim().lowercase() || membership.tenantId != tenantId.trim()) {
+        return null
+      }
+      return ActiveMembership(
         productId = membership.productId,
         tenantId = membership.tenantId,
-        userId = membership.userId,
         membershipId = membership.membershipId,
+        externalId = membership.externalId,
         roles = membership.roles,
         userActive = userActive,
         tenantActive = tenantActive,
         membershipActive = membership.state == MembershipState.ACTIVE,
         securityIdentifiers = membership.securityIdentifiers,
       )
+    }
   }
-
-  private data class Key(val productId: String, val tenantId: String, val userId: String)
 }
 
 class InMemoryRolePermissionStore : RoleRepositorySpi {
@@ -182,6 +236,11 @@ class InMemoryPermissionCatalogStore : PermissionCatalogSpi {
   override fun findCatalog(productId: String): ProductPermissionCatalog? {
     if (unavailable) throw IllegalStateException("Permission catalog store unavailable")
     return catalogs[productId.trim().lowercase()]
+  }
+
+  override fun listProductCodes(): List<String> {
+    if (unavailable) throw IllegalStateException("Permission catalog store unavailable")
+    return catalogs.keys.sorted()
   }
 
   fun put(catalog: ProductPermissionCatalog) {

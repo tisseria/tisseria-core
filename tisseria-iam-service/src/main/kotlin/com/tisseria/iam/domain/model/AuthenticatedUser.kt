@@ -8,4 +8,5 @@ data class AuthenticatedUser(
     val email: String?,
     val username: String?,
     val productCode: String,
+    val membershipUsername: String? = null,
 )

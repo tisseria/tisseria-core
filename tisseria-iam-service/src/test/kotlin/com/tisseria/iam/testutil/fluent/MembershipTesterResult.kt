@@ -6,12 +6,12 @@ import com.tisseria.iam.domain.model.MembershipState
 import org.assertj.core.api.Assertions.assertThat
 
 class MembershipTesterResult(
-  private val membership: Membership,
+  val membership: Membership,
 ) {
-  fun assertLocated(productId: String, tenantId: String, userId: String): MembershipTesterResult {
+  fun assertLocated(productId: String, tenantId: String, externalId: String): MembershipTesterResult {
     assertThat(membership.productId).isEqualTo(productId)
     assertThat(membership.tenantId).isEqualTo(tenantId)
-    assertThat(membership.userId).isEqualTo(userId)
+    assertThat(membership.externalId).isEqualTo(externalId)
     assertThat(membership.membershipId).isNotBlank()
     return this
   }
@@ -35,7 +35,7 @@ class MembershipTesterResult(
     assertThat(membership.membershipId).isEqualTo(other.membership.membershipId)
     assertThat(membership.productId).isEqualTo(other.membership.productId)
     assertThat(membership.tenantId).isEqualTo(other.membership.tenantId)
-    assertThat(membership.userId).isEqualTo(other.membership.userId)
+    assertThat(membership.externalId).isEqualTo(other.membership.externalId)
     assertThat(membership.roles).isEqualTo(other.membership.roles)
     assertThat(membership.state).isEqualTo(other.membership.state)
     assertThat(membership.origin).isEqualTo(other.membership.origin)
@@ -46,8 +46,8 @@ class MembershipTesterResult(
 class MembershipListTesterResult(
   private val memberships: List<Membership>,
 ) {
-  fun hasUsers(vararg userIds: String): MembershipListTesterResult {
-    assertThat(memberships.map { it.userId }).containsExactlyInAnyOrder(*userIds)
+  fun hasExternalIds(vararg externalIds: String): MembershipListTesterResult {
+    assertThat(memberships.map { it.externalId }).containsExactlyInAnyOrder(*externalIds)
     return this
   }
 }

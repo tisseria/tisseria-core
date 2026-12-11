@@ -72,7 +72,6 @@ class EffectiveAccessUnitTester : EffectiveAccessTester {
     ResolveEffectiveAccessService(
       humanClientRegistry = humanRegistry,
       machineClientRegistry = machineRegistry,
-      identityMappings = identityStore,
       memberships = membershipStore,
       rolePermissions = rolePermissionStore,
       catalog = catalogStore,
@@ -138,12 +137,12 @@ class EffectiveAccessUnitTester : EffectiveAccessTester {
 
   override fun resolveAsMachine(
     clientId: String,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
     scopes: List<String>,
   ): EffectiveAccessTesterResult =
     EffectiveAccessTesterResult(
-      service.resolveForMachine(machineClaims(clientId, scopes), targetUserId, tenantId),
+      service.resolveForMachine(machineClaims(clientId, scopes), targetMembershipId, tenantId),
     )
 
   override fun assertHumanCallFails(
@@ -160,12 +159,12 @@ class EffectiveAccessUnitTester : EffectiveAccessTester {
 
   override fun assertMachineCallFails(
     clientId: String,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
     scopes: List<String>,
     expected: IamErrorCode,
   ) {
-    assertThatThrownBy { service.resolveForMachine(machineClaims(clientId, scopes), targetUserId, tenantId) }
+    assertThatThrownBy { service.resolveForMachine(machineClaims(clientId, scopes), targetMembershipId, tenantId) }
       .isInstanceOf(IamException::class.java)
       .satisfies({ ex -> assertThat((ex as IamException).code).isEqualTo(expected) })
   }

@@ -3,6 +3,7 @@ package com.tisseria.iam.infra.config
 import com.tisseria.iam.application.workflow.AccountAccessGuard
 import com.tisseria.iam.infra.security.CognitoJwtAuthenticationConverter
 import com.tisseria.iam.infra.security.RevokedSessionFilter
+import jakarta.servlet.DispatcherType
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -36,6 +37,7 @@ class IamSecurityConfig {
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { auth ->
                 auth
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                     .requestMatchers(
                       "/api/v1/auth/login",
@@ -53,11 +55,10 @@ class IamSecurityConfig {
                       "/api/v1/auth/logout",
                       "/api/v1/auth/security/compromise",
                       "/api/v1/access/context/me/*",
-                      "/api/v1/access/context/users/*/*",
-                      "/api/v1/tenants/*/memberships",
-                      "/api/v1/tenants/*/memberships/**",
-                      "/api/v1/tenants/*/roles",
-                      "/api/v1/tenants/*/roles/**",
+                      "/api/v1/access/grants/*/*/*",
+                      "/api/v1/access/grant-decisions/*",
+                      "/api/v1/access/context/memberships/*/*",
+                      "/api/v1/tenants/**",
                       "/api/v1/provisioning",
                       "/internal/v1/clients",
                       "/internal/v1/identities/resolve",

@@ -5,6 +5,7 @@ import com.tisseria.iam.application.workflow.AuthenticationContextService
 import com.tisseria.iam.domain.api.AuthenticationContextApi
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
@@ -16,10 +17,12 @@ class AuthenticationContextConfig {
     humanClientRegistry: HumanClientProductRegistrySpi,
     machineClientRegistry: MachineClientProductRegistrySpi,
     accessGuard: AccountAccessGuard,
+    memberships: MembershipRepositorySpi,
   ): AuthenticationContextApi =
     AuthenticationContextService(
       humanClientRegistry = humanClientRegistry,
       machineClientRegistry = machineClientRegistry,
       accessGuard = accessGuard,
+      memberships = memberships,
     )
 }

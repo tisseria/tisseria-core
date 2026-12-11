@@ -31,6 +31,6 @@ class GatewayInternalOpenApiConverter {
     ResolvedInternalIdentityResponse(
       productId = mapping.productId,
       subject = mapping.subject,
-      userId = mapping.userId,
+      membershipId = mapping.membershipId,
     )
 }

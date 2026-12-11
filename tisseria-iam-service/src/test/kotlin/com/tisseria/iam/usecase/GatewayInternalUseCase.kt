@@ -28,13 +28,13 @@ abstract class GatewayInternalUseCase {
   }
 
   @Test
-  fun `GW-INT-02 resolves cognito subject to internal userId distinct from subject`() {
+  fun `GW-INT-02 resolves cognito subject to membershipId`() {
     // GIVEN
     tester.givenIdentityMapping(
       ProductIdentityMapping(
         productId = "escalia",
         subject = "cognito-sub-alice-001",
-        userId = "user-001",
+        membershipId = "mbr-alice",
         active = true,
       ),
     )
@@ -46,7 +46,7 @@ abstract class GatewayInternalUseCase {
     result.assertResolved(
       productId = "escalia",
       subject = "cognito-sub-alice-001",
-      userId = "user-001",
+      membershipId = "mbr-alice",
     )
   }
 
@@ -57,7 +57,7 @@ abstract class GatewayInternalUseCase {
       ProductIdentityMapping(
         productId = "escalia",
         subject = "cognito-sub-alice-001",
-        userId = "user-001",
+        membershipId = "mbr-alice",
         active = true,
       ),
     )
@@ -65,7 +65,7 @@ abstract class GatewayInternalUseCase {
       ProductIdentityMapping(
         productId = "escalia",
         subject = "cognito-sub-inactive",
-        userId = "user-002",
+        membershipId = "mbr-inactive",
         active = false,
       ),
     )

@@ -53,7 +53,7 @@ class AccountProvisioningIntegrationTester(
     email: String,
   ): ProvisionedAccountTesterResult {
     val account = read(call(clientId, scope, consumerReference, email).andExpect(status().isOk).andReturn().response.contentAsString)
-    val stored = memberships.find(account.productId, account.tenantId, account.userId)
+    val stored = memberships.findByExternalId(account.productId, account.tenantId, account.subject)
     assertThat(stored).isNotNull
     assertThat(stored!!.origin).isEqualTo(MembershipOrigin.ACCOUNT_OPENING)
     return ProvisionedAccountTesterResult(account)
@@ -106,7 +106,6 @@ class AccountProvisioningIntegrationTester(
     val dto = objectMapper.readValue(body, ProvisionedAccountResponse::class.java)
     return ProvisionedAccount(
       productId = "escalia",
-      userId = dto.userId,
       tenantId = dto.tenantId,
       membershipId = dto.membershipId,
       subject = "",

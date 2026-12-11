@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component
 class ProvisionedAccountOpenApiConverter {
   fun convert(account: ProvisionedAccount): ProvisionedAccountResponse =
     ProvisionedAccountResponse(
-      userId = account.userId,
       tenantId = account.tenantId,
       membershipId = account.membershipId,
       role = account.role,

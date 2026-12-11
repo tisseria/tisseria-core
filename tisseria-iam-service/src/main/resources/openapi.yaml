@@ -25,7 +25,123 @@ tags:
     description: Machine opening of a customer account. Mints the tenant. Does not grant a business permission.
   - name: ProductRoles
     description: Product roles. The tenant in the path is who may govern them. The role itself belongs to the product.
+  - name: Product Grants
+    description: Explicit cross-product context eligibility, separate from effective permissions
 paths:
+  /api/v1/access/grants/{sourceProductId}/{subject}/{targetProductId}:
+    parameters:
+      - {name: sourceProductId, in: path, required: true, schema: {type: string}}
+      - {name: subject, in: path, required: true, schema: {type: string}}
+      - {name: targetProductId, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [Product Grants]
+      operationId: getProductGrant
+      summary: Read the explicit grant for one product and subject
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Current grant, or an empty tenant selection if none exists
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductGrant'}
+        '403': {description: Outside the caller's grant administration scope}
+    put:
+      tags: [Product Grants]
+      operationId: replaceProductGrant
+      summary: Replace the entire explicit grant for one product and subject
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductGrant'}
+      responses:
+        '200':
+          description: Saved grant
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductGrant'}
+        '400': {description: Invalid grant}
+        '403': {description: Outside the caller's grant administration scope}
+        '409': {description: Concurrent update; reload before retrying}
+  /api/v1/access/grant-decisions/{targetProductId}:
+    get:
+      tags: [Product Grants]
+      operationId: getMyProductGrantDecision
+      summary: Check the current human's cross-product eligibility without conferring permissions
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: targetProductId, in: path, required: true, schema: {type: string}}
+        - {name: tenantId, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Current uncached grant decision
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductGrantDecision'}
+        '403': {description: Not an eligible human caller}
+  /api/v1/tenants/{tenantId}/collaborators/{subject}/product-access:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string}}
+      - {name: subject, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [Product Grants]
+      operationId: getCollaboratorProductAccess
+      summary: Read a collaborator's product access and contextual roles across products and tenants
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Collaborator product access matrix
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollaboratorProductAccessResponse'}
+        '403': {description: Outside the caller's grant administration scope}
+  /api/v1/tenants/{tenantId}/collaborators/{subject}/product-access/{targetProductId}/tenants/{targetTenantId}:
+    parameters:
+      - {name: tenantId, in: path, required: true, schema: {type: string}}
+      - {name: subject, in: path, required: true, schema: {type: string}}
+      - {name: targetProductId, in: path, required: true, schema: {type: string}}
+      - {name: targetTenantId, in: path, required: true, schema: {type: string}}
+    put:
+      tags: [Product Grants]
+      operationId: updateCollaboratorTenantAccess
+      summary: Update a collaborator's access and contextual roles for one product and tenant
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateCollaboratorTenantAccessRequest'}
+      responses:
+        '200':
+          description: Updated collaborator product access matrix
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CollaboratorProductAccessResponse'}
+        '400': {description: "Invalid target product, tenant, or role selection"}
+        '403': {description: Outside the caller's grant administration scope}
+        '409': {description: Concurrent update or principal protection conflict}
+  /api/v1/tenants/{tenantId}/products/{targetProductId}/roles:
+    get:
+      tags: [Product Grants]
+      operationId: listTargetProductRoles
+      summary: List the roles of a named product
+      description: |
+        Returns the roles stored for targetProductId. Used when an administrator
+        working on one product assigns a role on another product.
+        The tenant is the caller's authority. The roles are not those of the caller's product.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: tenantId, in: path, required: true, schema: {type: string, minLength: 1}}
+        - {name: targetProductId, in: path, required: true, schema: {type: string, minLength: 1}}
+      responses:
+        '200':
+          description: Roles of the target product
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TargetProductRoleListResponse'}
+        '400': {description: Unknown target product}
+        '403': {description: Outside the caller's grant administration scope}
   /api/v1/auth/login:
     post:
       tags: [Authentication]
@@ -379,10 +495,11 @@ paths:
     get:
       tags: [GatewayInternal]
       operationId: resolveInternalIdentity
-      summary: Résoudre (productId, subject) vers userId interne Tisseria
+      summary: Résoudre (productId, subject) vers membershipId interne
       description: |
-        Résout le subject fournisseur vers l'identifiant interne Tisseria pour un produit donné.
-        Ne suppose jamais sub == userId. Réservé aux appelants machine autorisés.
+        Résout le subject fournisseur (externalId Cognito) vers le membershipId Tisseria pour un produit donné.
+        Ambigu si plusieurs adhésions actives partagent le même externalId sur des tenants distincts.
+        Réservé aux appelants machine autorisés.
       security:
         - bearerAuth: []
       parameters:
@@ -446,18 +563,18 @@ paths:
           description: Caller, product or membership not authorized
         '503':
           description: Required dependency unavailable; fail closed
-  /api/v1/access/context/users/{userId}/{tenantId}:
+  /api/v1/access/context/memberships/{membershipId}/{tenantId}:
     get:
       tags: [EffectiveAccess]
-      operationId: getUserAccessContext
+      operationId: getMembershipAccessContext
       summary: Resolve machine access context
       description: |
-        Authorized backend resolves explicit target user. Requires access-context.resolve scope.
-        Active user, tenant and membership required. Cache-Control: no-store.
+        Authorized backend resolves explicit target membership. Requires access-context.resolve scope.
+        Active tenant and membership required. Cache-Control: no-store.
       security:
         - bearerAuth: []
       parameters:
-        - name: userId
+        - name: membershipId
           in: path
           required: true
           schema:
@@ -544,7 +661,43 @@ paths:
           description: Caller cannot administer this tenant
         '409':
           description: Unknown role, removed membership, or tenant bootstrap rule
-  /api/v1/tenants/{tenantId}/memberships/{userId}:
+  /api/v1/tenants/{tenantId}/collaborators:
+    post:
+      tags: [Collaborators]
+      operationId: createTenantCollaborator
+      summary: Create and provision a collaborator
+      description: |
+        Administrative creation distinct from signup and from attaching an existing Cognito subject.
+        Creates a Cognito user with a temporary password when needed, persists membership profile fields,
+        and assigns roles. Email invitation is optional and requires the notification service.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCollaboratorRequest'
+      responses:
+        '201':
+          description: Collaborator created or attached on this tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateCollaboratorResponse'
+        '400':
+          description: Invalid profile or roles
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Caller cannot administer this tenant
+        '409':
+          description: Duplicate membership or unknown role
+        '503':
+          description: Invitation requested but notification service unavailable
+  /api/v1/tenants/{tenantId}/memberships/{membershipId}:
     get:
       tags: [Membership]
       operationId: getTenantMembership
@@ -554,7 +707,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TenantId'
-        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/MembershipId'
       responses:
         '200':
           description: Membership
@@ -568,7 +721,7 @@ paths:
           description: Caller is not an active member of the tenant
         '404':
           description: Membership was not found
-  /api/v1/tenants/{tenantId}/memberships/{userId}/suspend:
+  /api/v1/tenants/{tenantId}/memberships/{membershipId}/suspend:
     post:
       tags: [Membership]
       operationId: suspendTenantMembership
@@ -578,7 +731,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TenantId'
-        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/MembershipId'
       responses:
         '200':
           description: Suspended membership
@@ -594,7 +747,7 @@ paths:
           description: Membership was not found
         '409':
           description: Illegal transition or last active owner protected
-  /api/v1/tenants/{tenantId}/memberships/{userId}/activate:
+  /api/v1/tenants/{tenantId}/memberships/{membershipId}/activate:
     post:
       tags: [Membership]
       operationId: activateTenantMembership
@@ -604,7 +757,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TenantId'
-        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/MembershipId'
       responses:
         '200':
           description: Active membership
@@ -620,7 +773,7 @@ paths:
           description: Membership was not found
         '409':
           description: Membership is not suspended
-  /api/v1/tenants/{tenantId}/memberships/{userId}/remove:
+  /api/v1/tenants/{tenantId}/memberships/{membershipId}/remove:
     post:
       tags: [Membership]
       operationId: removeTenantMembership
@@ -630,7 +783,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TenantId'
-        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/MembershipId'
       responses:
         '200':
           description: Removed membership
@@ -646,7 +799,7 @@ paths:
           description: Membership was not found
         '409':
           description: Last active owner protected
-  /api/v1/tenants/{tenantId}/memberships/{userId}/roles:
+  /api/v1/tenants/{tenantId}/memberships/{membershipId}/roles:
     post:
       tags: [Membership]
       operationId: replaceTenantMembershipRoles
@@ -658,7 +811,7 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/TenantId'
-        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/MembershipId'
       requestBody:
         required: true
         content:
@@ -799,8 +952,8 @@ components:
       schema:
         type: string
         minLength: 1
-    UserId:
-      name: userId
+    MembershipId:
+      name: membershipId
       in: path
       required: true
       schema:
@@ -820,6 +973,99 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    ProductGrant:
+      type: object
+      required: [productGlobal, tenantIds]
+      properties:
+        productGlobal:
+          type: boolean
+          description: Includes all current and future tenants. Requires an empty tenantIds array.
+        tenantIds:
+          type: array
+          maxItems: 1000
+          items: {type: string, minLength: 1, maxLength: 256}
+          description: Explicit named tenants only, without duplicates. Empty with productGlobal false revokes access.
+    ProductGrantDecision:
+      type: object
+      required: [allowed]
+      properties:
+        allowed: {type: boolean}
+    CollaboratorProductAccessResponse:
+      type: object
+      required: [sourceProductId, subject, summary, products]
+      properties:
+        sourceProductId: {type: string}
+        subject: {type: string}
+        summary:
+          $ref: '#/components/schemas/CollaboratorProductAccessSummary'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorProductEntry'
+    CollaboratorProductAccessSummary:
+      type: object
+      required: [accessibleProducts, authorizedTenants, assignedRoles]
+      properties:
+        accessibleProducts: {type: integer}
+        authorizedTenants: {type: integer}
+        assignedRoles: {type: integer}
+    CollaboratorProductEntry:
+      type: object
+      required: [productId, displayName, productGlobal, accessibleTenantCount, totalTenantCount, availableRoles, tenants]
+      properties:
+        productId: {type: string}
+        displayName: {type: string}
+        productGlobal: {type: boolean}
+        accessibleTenantCount: {type: integer}
+        totalTenantCount: {type: integer}
+        availableRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorRoleOption'
+        tenants:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorTenantAccess'
+    CollaboratorRoleOption:
+      type: object
+      required: [code, name]
+      properties:
+        code: {type: string}
+        name: {type: string}
+    TargetProductRoleListResponse:
+      type: object
+      required: [productId, roles]
+      properties:
+        productId:
+          type: string
+          example: escalia
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaboratorRoleOption'
+    CollaboratorTenantAccess:
+      type: object
+      required: [tenantId, enabled, roles]
+      properties:
+        tenantId: {type: string}
+        enabled: {type: boolean}
+        membershipId:
+          type: string
+          nullable: true
+        membershipState:
+          type: string
+          nullable: true
+        roles:
+          type: array
+          items: {type: string}
+    UpdateCollaboratorTenantAccessRequest:
+      type: object
+      required: [enabled, roles]
+      properties:
+        enabled: {type: boolean}
+        roles:
+          type: array
+          items: {type: string}
     HumanLoginRequest:
       type: object
       required: [username, password, productCode]
@@ -1025,6 +1271,10 @@ components:
           type: string
           nullable: true
           description: JWT username (Cognito)
+        membershipUsername:
+          type: string
+          nullable: true
+          description: Business username from the active account-opening membership of the authenticated product.
         productCode:
           type: string
           pattern: '^[a-z][a-z0-9_]{1,31}$'
@@ -1052,7 +1302,7 @@ components:
           enum: [H2M, M2M]
     ResolvedInternalIdentityResponse:
       type: object
-      required: [productId, subject, userId]
+      required: [productId, subject, membershipId]
       properties:
         productId:
           type: string
@@ -1060,15 +1310,90 @@ components:
           example: escalia
         subject:
           type: string
-        userId:
+          description: Cognito subject (externalId)
+        membershipId:
           type: string
-    CreateMembershipRequest:
+          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX). Legacy identifiers remain accepted.
+          example: M7K2-9H3P-4WQ
+    CreateCollaboratorRequest:
       type: object
-      required: [userId, roles]
+      required: [username, firstName, lastName, email, roles]
       properties:
-        userId:
+        username:
           type: string
           minLength: 1
+          description: Business username stored on the membership only.
+        firstName:
+          type: string
+          minLength: 1
+        lastName:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+        sendInvitation:
+          type: boolean
+          default: false
+          description: When true, enqueue an email invitation via the notification service.
+        productAccess:
+          type: array
+          description: |
+            Optional cross-product eligibility grants for the new identity (source product is the tenant's product).
+            Requires the same permissions as replaceProductGrant on each target.
+          items:
+            $ref: '#/components/schemas/CollaboratorProductAccessRequest'
+    CollaboratorProductAccessRequest:
+      type: object
+      required: [targetProductId]
+      properties:
+        targetProductId:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{1,31}$'
+        productGlobal:
+          type: boolean
+          default: false
+        tenantIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+    CreateCollaboratorResponse:
+      type: object
+      required: [membership, loginUsername, identityCreated, invitationSent]
+      properties:
+        membership:
+          $ref: '#/components/schemas/MembershipResponse'
+        loginUsername:
+          type: string
+          description: Cognito sign-in username (distinct from the business membership username).
+        identityCreated:
+          type: boolean
+        invitationSent:
+          type: boolean
+        temporaryPassword:
+          type: string
+          description: |
+            Shown once when identityCreated is true, sendInvitation is false, and notifications are unavailable.
+            Never stored server-side.
+    CreateMembershipRequest:
+      type: object
+      required: [externalId, roles]
+      properties:
+        externalId:
+          type: string
+          minLength: 1
+          description: Cognito subject shared across products
         roles:
           type: array
           minItems: 1
@@ -1089,16 +1414,21 @@ components:
             minLength: 1
     MembershipResponse:
       type: object
-      required: [membershipId, productId, tenantId, userId, roles, state, origin]
+      required: [membershipId, productId, tenantId, externalId, roles, state, origin]
       properties:
         membershipId:
           type: string
+          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX). Also used as JWT user_id when minted. Legacy identifiers remain accepted.
+          example: M7K2-9H3P-4WQ
         productId:
           type: string
         tenantId:
           type: string
-        userId:
+          description: Customer public code (TXXX-XXXX-XXX). Legacy identifiers such as local remain accepted.
+          example: T3NP-4WQ7-K2H
+        externalId:
           type: string
+          description: Cognito subject. Shared across products.
         roles:
           type: array
           items:
@@ -1107,6 +1437,32 @@ components:
           $ref: '#/components/schemas/MembershipState'
         origin:
           $ref: '#/components/schemas/MembershipOrigin'
+        username:
+          type: string
+          description: Business username on the membership (display), not the Cognito login.
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phoneNumber:
+          type: string
+        email:
+          type: string
+          format: email
+          description: Cognito login email when known from administrative creation.
+        createdAt:
+          type: string
+          format: date-time
+          description: Membership attachment creation time.
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last successful authentication recorded for this membership, if known.
+        emailVerified:
+          type: boolean
+          nullable: true
+          description: Cognito email_verified when the login email is known.
     MembershipListResponse:
       type: object
       required: [memberships]
@@ -1117,7 +1473,7 @@ components:
             $ref: '#/components/schemas/MembershipResponse'
     MembershipState:
       type: string
-      enum: [ACTIVE, SUSPENDED, REMOVED]
+      enum: [INVITED, ACTIVATION_PENDING, ACTIVE, SUSPENDED, REMOVED]
     MembershipOrigin:
       type: string
       enum: [ACCOUNT_OPENING, GRANTED]
@@ -1126,7 +1482,6 @@ components:
       required:
         - productId
         - tenantId
-        - userId
         - membershipId
         - roles
         - effectivePermissions
@@ -1139,10 +1494,10 @@ components:
           example: escalia
         tenantId:
           type: string
-        userId:
-          type: string
         membershipId:
           type: string
+          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX).
+          example: M7K2-9H3P-4WQ
         roles:
           type: array
           items:
@@ -1181,6 +1536,19 @@ components:
       type: object
       required: [username, email, password, consumerReference]
       properties:
+        membershipUsername:
+          type: string
+          minLength: 1
+          description: Business username stored only in the opening membership. Required together with firstName and lastName when providing a profile.
+        firstName:
+          type: string
+          minLength: 1
+        lastName:
+          type: string
+          minLength: 1
+        phoneNumber:
+          type: string
+          minLength: 1
         username:
           type: string
           minLength: 1
@@ -1198,17 +1566,16 @@ components:
           example: signup-marie
     ProvisionedAccountResponse:
       type: object
-      required: [userId, tenantId, membershipId, role, origin]
+      required: [tenantId, membershipId, role, origin]
       properties:
-        userId:
-          type: string
-          example: usr-marie
         tenantId:
           type: string
-          example: tnt-marie
+          description: Customer public code (TXXX-XXXX-XXX). Legacy identifiers remain accepted.
+          example: T3NP-4WQ7-K2H
         membershipId:
           type: string
-          example: mbr-marie
+          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX). Legacy identifiers remain accepted.
+          example: M7K2-9H3P-4WQ
         role:
           type: string
           example: OWNER

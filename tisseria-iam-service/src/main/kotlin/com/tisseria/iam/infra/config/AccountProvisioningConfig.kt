@@ -12,6 +12,7 @@ import com.tisseria.iam.domain.spi.MembershipIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
+import com.tisseria.iam.infra.secondary.id.SecureRandomPublicCodeGenerator
 import java.util.UUID
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -20,12 +21,14 @@ import org.springframework.context.annotation.Configuration
 class AccountProvisioningConfig {
 
   @Bean
-  fun accountIdGenerator(): AccountIdGeneratorSpi =
-    object : AccountIdGeneratorSpi {
+  fun accountIdGenerator(): AccountIdGeneratorSpi {
+    val codes = SecureRandomPublicCodeGenerator()
+    return object : AccountIdGeneratorSpi {
       override fun nextUserId(): String = "usr-${UUID.randomUUID()}"
 
-      override fun nextTenantId(): String = "tnt-${UUID.randomUUID()}"
+      override fun nextTenantId(): String = codes.nextTenantId()
     }
+  }
 
   @Bean
   fun accountProvisioningApi(

@@ -80,7 +80,6 @@ class ProductRoleUnitTester : ProductRoleTester {
     ResolveEffectiveAccessService(
       humanClientRegistry = humanRegistry,
       machineClientRegistry = machineRegistry,
-      identityMappings = identities,
       memberships = memberships,
       rolePermissions = roles,
       catalog = catalogs,
@@ -122,19 +121,21 @@ class ProductRoleUnitTester : ProductRoleTester {
       principal = true,
     )
     catalogs.put(ProductPermissionCatalog("escalia", emptyMap()))
-    givenHolder("tenant-north", "user-ada", setOf("OWNER"))
+    givenHolder("tenant-north", "sub-ada", setOf("OWNER"))
   }
 
   override fun givenHolder(tenantId: String, userId: String, roleCodes: Set<String>, active: Boolean) {
+    val externalId = if (userId == "user-ada") "sub-ada" else userId
     memberships.save(
       Membership(
-        membershipId = "mbr-$tenantId-$userId",
+        membershipId = "mbr-$tenantId-$externalId",
         productId = "escalia",
         tenantId = tenantId,
-        userId = userId,
+        externalId = externalId,
         roles = roleCodes,
         state = if (active) MembershipState.ACTIVE else MembershipState.SUSPENDED,
         origin = MembershipOrigin.GRANTED,
+        securityIdentifiers = setOf(externalId),
       ),
     )
   }
@@ -162,16 +163,19 @@ class ProductRoleUnitTester : ProductRoleTester {
   }
 
   override fun assertInvalidated(tenantId: String, userId: String) {
-    assertThat(invalidations.recorded("escalia", tenantId, userId).map { it.reason })
+    val membershipId = memberships.findByExternalId("escalia", tenantId, if (userId == "user-ada") "sub-ada" else userId)!!.membershipId
+    assertThat(invalidations.recorded("escalia", tenantId, membershipId).map { it.reason })
       .containsExactly("ROLE_DEFINITION_CHANGED")
   }
 
   override fun assertNotInvalidated(tenantId: String, userId: String) {
-    assertThat(invalidations.recorded("escalia", tenantId, userId)).isEmpty()
+    val membershipId = memberships.findByExternalId("escalia", tenantId, if (userId == "user-ada") "sub-ada" else userId)!!.membershipId
+    assertThat(invalidations.recorded("escalia", tenantId, membershipId)).isEmpty()
   }
 
   override fun assertHolderStillHas(tenantId: String, userId: String, roleCode: String) {
-    assertThat(memberships.find("escalia", tenantId, userId)!!.roles).contains(roleCode)
+    val externalId = if (userId == "user-ada") "sub-ada" else userId
+    assertThat(memberships.findByExternalId("escalia", tenantId, externalId)!!.roles).contains(roleCode)
   }
 
   override fun assertRestricted(permission: String) {

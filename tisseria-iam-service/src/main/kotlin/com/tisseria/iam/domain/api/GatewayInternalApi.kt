@@ -12,4 +12,6 @@ interface GatewayInternalApi {
     productId: String,
     subject: String,
   ): ProductIdentityMapping
+
+  fun authorizeMachineCaller(callerClaims: UserTokenClaims)
 }

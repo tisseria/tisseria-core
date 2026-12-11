@@ -5,6 +5,7 @@ import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.HumanLoginClientConfig
 import com.tisseria.iam.domain.model.MembershipOrigin
+import com.tisseria.iam.domain.model.PublicRecordCode
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.spi.AccountIdGeneratorSpi
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
@@ -32,7 +33,7 @@ class AccountProvisioningUnitTester : AccountProvisioningTester {
     object : AccountIdGeneratorSpi {
       override fun nextUserId(): String = "usr-${++sequence}"
 
-      override fun nextTenantId(): String = "tnt-${++sequence}"
+      override fun nextTenantId(): String = PublicRecordCode.fromIndex('T', ++sequence)
     }
   private val service =
     AccountProvisioningService(
@@ -45,7 +46,7 @@ class AccountProvisioningUnitTester : AccountProvisioningTester {
       roles = roles,
       references = references,
       accountIds = ids,
-      membershipIds = MembershipIdGeneratorSpi { "mbr-${++sequence}" },
+      membershipIds = MembershipIdGeneratorSpi { PublicRecordCode.fromIndex('M', ++sequence) },
     )
 
   override fun clear() {
@@ -68,7 +69,7 @@ class AccountProvisioningUnitTester : AccountProvisioningTester {
     email: String,
   ): ProvisionedAccountTesterResult {
     val account = service.open(claims(clientId, scope), email, email, "chosen-by-marie", consumerReference)
-    val stored = memberships.find(account.productId, account.tenantId, account.userId)
+    val stored = memberships.findByExternalId(account.productId, account.tenantId, account.subject)
     assertThat(stored).isNotNull
     assertThat(stored!!.origin).isEqualTo(MembershipOrigin.ACCOUNT_OPENING)
     return ProvisionedAccountTesterResult(account)

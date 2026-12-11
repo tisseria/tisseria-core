@@ -7,6 +7,8 @@ data class UserTokenClaims(
     val username: String?,
     val tokenUse: String,
     val clientId: String?,
+    /** Claim interne Tisseria `user_id` (= membershipId) lorsque la gateway l'a résolu. */
+    val membershipId: String? = null,
     val scopes: List<String> = emptyList(),
     val issuedAt: java.time.Instant? = null,
     val expiresAt: java.time.Instant? = null,

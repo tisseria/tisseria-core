@@ -4,6 +4,7 @@ import com.tisseria.iam.domain.api.ResolveEffectiveAccessApi
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.AccessContext
+import com.tisseria.iam.domain.model.ActiveMembership
 import com.tisseria.iam.domain.model.EntitlementKind
 import com.tisseria.iam.domain.model.EntitlementRequirement
 import com.tisseria.iam.domain.model.PermissionCommercialRule
@@ -16,10 +17,8 @@ import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MembershipResolverSpi
 import com.tisseria.iam.domain.spi.PermissionCatalogSpi
-import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.RolePermissionResolverSpi
 import java.time.Clock
-import com.tisseria.iam.domain.spi.LocalHumanAccessProvisioner
 import java.time.Duration
 import java.time.Instant
 import org.slf4j.LoggerFactory
@@ -27,7 +26,6 @@ import org.slf4j.LoggerFactory
 class ResolveEffectiveAccessService(
   private val humanClientRegistry: HumanClientProductRegistrySpi,
   private val machineClientRegistry: MachineClientProductRegistrySpi,
-  private val identityMappings: ProductIdentityMappingSpi,
   private val memberships: MembershipResolverSpi,
   private val rolePermissions: RolePermissionResolverSpi,
   private val catalog: PermissionCatalogSpi,
@@ -37,7 +35,6 @@ class ResolveEffectiveAccessService(
   private val clock: Clock,
   private val defaultTtl: Duration = DEFAULT_TTL,
   private val requiredMachineScope: String = DEFAULT_MACHINE_SCOPE,
-  private val localHumanAccessProvisioner: LocalHumanAccessProvisioner? = null,
 ) : ResolveEffectiveAccessApi {
 
   override fun resolveForHuman(callerClaims: UserTokenClaims, tenantId: String): AccessContext {
@@ -64,26 +61,62 @@ class ResolveEffectiveAccessService(
     }
 
     val normalizedTenant = requireNonBlankTenant(tenantId)
-    localHumanAccessProvisioner?.ensureHumanPrincipal(productId, callerClaims.subject.trim())
-    val mapping =
-      failClosed("identity_mapping") {
-        identityMappings.findByProductAndSubject(productId, callerClaims.subject.trim())
-      }?.takeIf { it.active }
-        ?: throw accessDenied("No active internal identity mapping for caller")
+    val externalId = callerClaims.subject.trim()
+    if (externalId.isEmpty()) {
+      throw accessDenied("Token subject is required")
+    }
 
     return resolveEffectiveAccess(
       productId = productId,
       tenantId = normalizedTenant,
-      userId = mapping.userId,
+      membershipLookup = {
+        lookupHumanMembership(
+          productId = productId,
+          tenantId = normalizedTenant,
+          callerClaims = callerClaims,
+        )
+      },
       now = now,
       upperBound = tokenExpiry,
-      extraSecurityKeys = listOfNotNull(callerClaims.subject, callerClaims.username, callerClaims.email),
+      extraSecurityKeys =
+        listOfNotNull(
+          externalId,
+          callerClaims.membershipId,
+          callerClaims.preferredUsername,
+          callerClaims.username,
+          callerClaims.email,
+        ),
     )
+  }
+
+  private fun lookupHumanMembership(
+    productId: String,
+    tenantId: String,
+    callerClaims: UserTokenClaims,
+  ): ActiveMembership? {
+    val membershipId = callerClaims.membershipId?.trim().orEmpty()
+    if (membershipId.isNotEmpty()) {
+      memberships.findMembershipByMembershipId(productId, tenantId, membershipId)?.let { return it }
+    }
+    val candidateKeys =
+      linkedSetOf<String>().apply {
+        add(callerClaims.subject.trim())
+        callerClaims.preferredUsername?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        callerClaims.username?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        callerClaims.email?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+      }
+    for (key in candidateKeys) {
+      if (key.isEmpty()) {
+        continue
+      }
+      memberships.findMembershipByExternalId(productId, tenantId, key)?.let { return it }
+    }
+    return null
   }
 
   override fun resolveForMachine(
     callerClaims: UserTokenClaims,
-    targetUserId: String,
+    targetMembershipId: String,
     tenantId: String,
   ): AccessContext {
     if (callerClaims.tokenUse != "access") {
@@ -107,15 +140,17 @@ class ResolveEffectiveAccessService(
     }
 
     val normalizedTenant = requireNonBlankTenant(tenantId)
-    val normalizedUser = targetUserId.trim()
-    if (normalizedUser.isEmpty()) {
-      throw accessDenied("Target userId is required")
+    val normalizedMembership = targetMembershipId.trim()
+    if (normalizedMembership.isEmpty()) {
+      throw accessDenied("Target membershipId is required")
     }
 
     return resolveEffectiveAccess(
       productId = productId,
       tenantId = normalizedTenant,
-      userId = normalizedUser,
+      membershipLookup = {
+        memberships.findMembershipByMembershipId(productId, normalizedTenant, normalizedMembership)
+      },
       now = clock.instant(),
       upperBound = null,
       extraSecurityKeys = emptyList(),
@@ -125,14 +160,14 @@ class ResolveEffectiveAccessService(
   private fun resolveEffectiveAccess(
     productId: String,
     tenantId: String,
-    userId: String,
+    membershipLookup: () -> com.tisseria.iam.domain.model.ActiveMembership?,
     now: Instant,
     upperBound: Instant?,
     extraSecurityKeys: List<String>,
   ): AccessContext {
     val membership =
       failClosed("membership") {
-        memberships.findMembership(productId, tenantId, userId)
+        membershipLookup()
       } ?: throw accessDenied("Membership not found or inaccessible")
 
     if (!membership.isFullyActive() || membership.productId.trim().lowercase() != productId) {
@@ -140,7 +175,7 @@ class ResolveEffectiveAccessService(
     }
 
     val securityKeys =
-      (membership.securityIdentifiers + extraSecurityKeys + userId)
+      (membership.securityIdentifiers + extraSecurityKeys + membership.membershipId + membership.externalId)
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .toSet()

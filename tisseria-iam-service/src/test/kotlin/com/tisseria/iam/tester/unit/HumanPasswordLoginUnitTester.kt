@@ -4,6 +4,7 @@ import com.tisseria.iam.application.workflow.AccountAccessGuard
 import com.tisseria.iam.application.workflow.AccountSecurityService
 import com.tisseria.iam.application.workflow.AuthenticationChallengeManager
 import com.tisseria.iam.application.workflow.AuthenticationOrchestrator
+import com.tisseria.iam.application.workflow.MembershipActivationService
 import com.tisseria.iam.application.workflow.AuthenticationPolicyEvaluator
 import com.tisseria.iam.application.workflow.ChallengeHandlerRegistry
 import com.tisseria.iam.application.workflow.MfaEnrollmentService
@@ -27,6 +28,7 @@ import com.tisseria.iam.domain.spi.HumanLoginClientRegistrySpi
 import com.tisseria.iam.infra.secondary.cognito.CognitoChallengeMapper
 import com.tisseria.iam.infra.secondary.cognito.CognitoErrorMapper
 import com.tisseria.iam.infra.secondary.cognito.CognitoOperation
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.infra.secondary.inmemory.ScriptedIdentityProvider
 import com.tisseria.iam.infra.secondary.session.InMemoryAccountSecurityStateStore
 import com.tisseria.iam.infra.secondary.session.InMemoryChallengeSessionStore
@@ -71,6 +73,8 @@ class HumanPasswordLoginUnitTester : HumanPasswordLoginTester {
   private val accessGuard = AccountAccessGuard(securityState)
   private val interpreter = ProviderOutcomeInterpreter(identities)
   private val evaluator = AuthenticationPolicyEvaluator(policy)
+  private val memberships = InMemoryMembershipStore()
+  private val activation = MembershipActivationService(memberships, identities, registry, clock)
   private val manager =
     AuthenticationChallengeManager(
       sessions = sessions,
@@ -100,6 +104,7 @@ class HumanPasswordLoginUnitTester : HumanPasswordLoginTester {
       evaluator = evaluator,
       manager = manager,
       accessGuard = accessGuard,
+      activation = activation,
       policy = policy,
       clock = clock,
       sessionTtl = Duration.ofMinutes(3),

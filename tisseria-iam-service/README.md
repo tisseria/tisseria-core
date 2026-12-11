@@ -32,8 +32,8 @@ Le `application.yml` de base ne contient **aucune** clé Cognito. Ce dépôt ne 
 **Local** — profil `local` uniquement (`application-local.yml`) :
 
 ```bash
-export TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET='...'
-export TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET='...'
+export TISSERIA_HUMAN_CLIENT_SECRET='...'
+export TISSERIA_MACHINE_CLIENT_SECRET='...'
 mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
@@ -60,6 +60,20 @@ Le claim JWT `client_id` est résolu en `productCode` via `HumanClientProductReg
 Décoder JWT : `token_use=access` + `client_id` doit figurer dans `human-clients` si la map n’est pas vide.
 
 Port par défaut : **8081**.
+
+## Cross-product grants
+
+The gateway exposes the [grant contract](../tisseria-docs/public/openapi/access.yaml) under `/access/`.
+Use the authenticated caller's own product host, even when administering or checking access to another product.
+Keys use the source product, Cognito `sub` (not membership ID), and target product.
+
+- `{ "productGlobal": true, "tenantIds": [] }` applies to current and future tenants.
+- `{ "productGlobal": false, "tenantIds": ["tenant-a"] }` applies only to the listed tenants.
+- `{ "productGlobal": false, "tenantIds": [] }` revokes the grant. `PUT` replaces the whole selection.
+
+Tenant administrators need `cross-product-tenant-grants-manage` in every affected target tenant, including tenants removed by the replacement. Global administration is disabled unless `tisseria.iam.product-grants.platform-authority-tenant` names a Tisseria tenant; the caller must have `cross-product-global-grants-manage` there. MongoDB (`tisseria.iam.mongodb.uri`) is required for grant storage.
+
+The self decision endpoint checks the grant synchronously. Omitting `tenantId` checks only for a product-global grant. The decision does not issue a token, grant permissions, create a membership, or change the gateway's product-host boundary.
 
 ## Tests
 

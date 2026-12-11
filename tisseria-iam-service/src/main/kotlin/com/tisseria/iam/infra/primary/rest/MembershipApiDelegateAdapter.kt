@@ -9,7 +9,7 @@ import com.tisseria.iam.generated.model.ReplaceMembershipRolesRequest
 import com.tisseria.iam.infra.converter.MembershipOpenApiConverter
 import com.tisseria.iam.infra.security.MembershipPermissions
 import com.tisseria.iam.infra.security.toUserTokenClaims
-import com.tisseria.iam.lib.authz.RequireEffectivePermissions
+import com.tisseria.iam.lib.authz.RequireAllEffectivePermissions
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
@@ -21,19 +21,19 @@ class MembershipApiDelegateAdapter(
   private val openApiConverter: MembershipOpenApiConverter,
 ) : MembershipApiDelegate {
 
-  @RequireEffectivePermissions(MembershipPermissions.READ)
+  @RequireAllEffectivePermissions(MembershipPermissions.READ)
   override fun listTenantMemberships(tenantId: String): ResponseEntity<MembershipListResponse> {
     val memberships = membershipApi.list(currentJwt().token.toUserTokenClaims(), tenantId)
     return ResponseEntity.ok(openApiConverter.convertList(memberships))
   }
 
-  @RequireEffectivePermissions(MembershipPermissions.READ)
-  override fun getTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
-    val membership = membershipApi.get(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+  @RequireAllEffectivePermissions(MembershipPermissions.READ)
+  override fun getTenantMembership(tenantId: String, membershipId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.get(currentJwt().token.toUserTokenClaims(), tenantId, membershipId)
     return ResponseEntity.ok(openApiConverter.convert(membership))
   }
 
-  @RequireEffectivePermissions(MembershipPermissions.CREATE, allowWithoutMembership = true)
+  @RequireAllEffectivePermissions(MembershipPermissions.CREATE, allowWithoutMembership = true)
   override fun createTenantMembership(
     tenantId: String,
     createMembershipRequest: CreateMembershipRequest,
@@ -42,41 +42,41 @@ class MembershipApiDelegateAdapter(
       membershipApi.create(
         caller = currentJwt().token.toUserTokenClaims(),
         tenantId = tenantId,
-        userId = createMembershipRequest.userId,
+        externalId = createMembershipRequest.externalId,
         roles = createMembershipRequest.roles.toSet(),
       )
     return ResponseEntity.ok(openApiConverter.convert(membership))
   }
 
-  @RequireEffectivePermissions(MembershipPermissions.SUSPEND)
-  override fun suspendTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
-    val membership = membershipApi.suspend(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+  @RequireAllEffectivePermissions(MembershipPermissions.SUSPEND)
+  override fun suspendTenantMembership(tenantId: String, membershipId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.suspend(currentJwt().token.toUserTokenClaims(), tenantId, membershipId)
     return ResponseEntity.ok(openApiConverter.convert(membership))
   }
 
-  @RequireEffectivePermissions(MembershipPermissions.ACTIVATE)
-  override fun activateTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
-    val membership = membershipApi.activate(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+  @RequireAllEffectivePermissions(MembershipPermissions.ACTIVATE)
+  override fun activateTenantMembership(tenantId: String, membershipId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.activate(currentJwt().token.toUserTokenClaims(), tenantId, membershipId)
     return ResponseEntity.ok(openApiConverter.convert(membership))
   }
 
-  @RequireEffectivePermissions(MembershipPermissions.REMOVE)
-  override fun removeTenantMembership(tenantId: String, userId: String): ResponseEntity<MembershipResponse> {
-    val membership = membershipApi.remove(currentJwt().token.toUserTokenClaims(), tenantId, userId)
+  @RequireAllEffectivePermissions(MembershipPermissions.REMOVE)
+  override fun removeTenantMembership(tenantId: String, membershipId: String): ResponseEntity<MembershipResponse> {
+    val membership = membershipApi.remove(currentJwt().token.toUserTokenClaims(), tenantId, membershipId)
     return ResponseEntity.ok(openApiConverter.convert(membership))
   }
 
-  @RequireEffectivePermissions(MembershipPermissions.ROLES_EDIT)
+  @RequireAllEffectivePermissions(MembershipPermissions.ROLES_EDIT)
   override fun replaceTenantMembershipRoles(
     tenantId: String,
-    userId: String,
+    membershipId: String,
     replaceMembershipRolesRequest: ReplaceMembershipRolesRequest,
   ): ResponseEntity<MembershipResponse> {
     val membership =
       membershipApi.replaceRoles(
         caller = currentJwt().token.toUserTokenClaims(),
         tenantId = tenantId,
-        userId = userId,
+        membershipId = membershipId,
         roles = replaceMembershipRolesRequest.roles.toSet(),
       )
     return ResponseEntity.ok(openApiConverter.convert(membership))

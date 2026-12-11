@@ -5,8 +5,8 @@ import java.time.Instant
 data class ActiveMembership(
   val productId: String,
   val tenantId: String,
-  val userId: String,
   val membershipId: String,
+  val externalId: String = "",
   val roles: Set<String>,
   val userActive: Boolean = true,
   val tenantActive: Boolean = true,
@@ -77,7 +77,6 @@ data class RestrictedPermission(
 data class AccessContext(
   val productId: String,
   val tenantId: String,
-  val userId: String,
   val membershipId: String,
   val roles: List<String>,
   val effectivePermissions: List<String>,
