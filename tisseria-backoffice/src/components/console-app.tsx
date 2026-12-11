@@ -1,41 +1,138 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import * as React from 'react';
+import { usePathname } from 'next/navigation';
 import { sessionKeys } from '@/src/iam/client';
-import { IamConsole } from '@/src/components/iam-console';
+import { Button, Callout, Skeleton, ToastProvider, TooltipProvider, usePreferences } from '@/src/ui';
+import { ConsoleProvider, displayName, useConsole, type SignOutReason } from '@/src/console/context';
+import { AppShell } from '@/src/components/app-shell';
 import { LoginGate } from '@/src/components/login-gate';
+import { ConsoleRoutes } from '@/src/screens/routes';
+import { PlatformHome } from '@/src/components/services';
+
+type Session = { state: 'boot' } | { state: 'signed-out'; notice: SignOutReason } | { state: 'signed-in'; token: string };
 
 export function ConsoleApp() {
-  const [ready, setReady] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
+  const [session, setSession] = React.useState<Session>({ state: 'boot' });
 
-  useEffect(() => {
-    setToken(sessionStorage.getItem(sessionKeys.human));
-    setReady(true);
+  React.useEffect(() => {
+    const token = sessionStorage.getItem(sessionKeys.human);
+    setSession(token ? { state: 'signed-in', token } : { state: 'signed-out', notice: '' });
   }, []);
 
-  if (!ready) return null;
+  const signedOut = React.useCallback((reason: SignOutReason) => {
+    sessionStorage.removeItem(sessionKeys.human);
+    sessionStorage.removeItem(sessionKeys.tenant);
+    delete document.documentElement.dataset.session;
+    setSession({ state: 'signed-out', notice: reason });
+  }, []);
 
-  if (!token) {
-    return (
-      <LoginGate
-        onAuthenticated={(next) => {
-          sessionStorage.setItem(sessionKeys.human, next);
-          sessionStorage.removeItem(sessionKeys.recovery);
-          sessionStorage.removeItem(sessionKeys.emailHint);
-          setToken(next);
-        }}
-      />
-    );
-  }
+  if (session.state === 'boot') return <BootShell />;
 
   return (
-    <IamConsole
-      token={token}
-      onSignedOut={() => {
-        sessionStorage.removeItem(sessionKeys.human);
-        setToken(null);
-      }}
-    />
+    <TooltipProvider>
+      <ToastProvider>
+        {session.state === 'signed-out' ? (
+          <LoginGate
+            notice={session.notice}
+            onAuthenticated={(token) => {
+              sessionStorage.setItem(sessionKeys.human, token);
+              sessionStorage.removeItem(sessionKeys.recovery);
+              sessionStorage.removeItem(sessionKeys.emailHint);
+              document.documentElement.dataset.session = '';
+              setSession({ state: 'signed-in', token });
+            }}
+          />
+        ) : (
+          <ConsoleProvider token={session.token} onSignedOut={signedOut}>
+            <AppShell>
+              <ConsoleBody />
+            </AppShell>
+          </ConsoleProvider>
+        )}
+      </ToastProvider>
+    </TooltipProvider>
+  );
+}
+
+function ConsoleBody() {
+  const { status, error, retry, user } = useConsole();
+  const { t } = usePreferences();
+  const pathname = usePathname() || '/';
+  if (pathname === '/') return <PlatformHome username={displayName(user)} />;
+  if (status === 'loading') return <ContentSkeleton />;
+  if (status === 'error') {
+    return (
+      <Callout
+        tone="danger"
+        title={t('Contexte d’accès indisponible', 'Access context unavailable')}
+        actions={
+          <Button size="sm" variant="outline" onClick={retry}>
+            {t('Réessayer', 'Try again')}
+          </Button>
+        }
+      >
+        {error}
+      </Callout>
+    );
+  }
+  return <ConsoleRoutes pathname={pathname === '/iam' ? '/' : pathname} />;
+}
+
+export function ContentSkeleton() {
+  return (
+    <div className="stack-md" aria-busy="true">
+      <div className="page-header">
+        <Skeleton width={140} height={10} />
+        <div style={{ marginTop: 14 }}>
+          <Skeleton width={260} height={24} />
+        </div>
+        <div style={{ marginTop: 10 }}>
+          <Skeleton width="50%" />
+        </div>
+      </div>
+      <div className="panel stack-md">
+        <Skeleton width="30%" height={14} />
+        <Skeleton />
+        <Skeleton width="85%" />
+        <Skeleton width="70%" />
+      </div>
+    </div>
+  );
+}
+
+/** Rendered on the server and until the session is read: same grid as the shell, so nothing moves on hydration. */
+function BootShell() {
+  return (
+    <div className="shell booting" aria-busy="true">
+      <header className="masthead">
+        <span className="brand-mark">
+          <img src="/logo-light.svg" alt="Tisseria" />
+        </span>
+        <span className="universe-chip">CONSOLE_</span>
+      </header>
+      <aside className="side" aria-hidden="true">
+        <div className="nav">
+          {[1, 3, 1, 2].map((count, group) => (
+            <div className="nav-group" key={group}>
+              <span className="nav-label">
+                <span className="skeleton boot-line" style={{ width: 70 }} />
+              </span>
+              {Array.from({ length: count }, (_, index) => (
+                <span className="nav-item" key={index}>
+                  <span className="skeleton boot-line" style={{ width: 18, height: 18 }} />
+                  <span className="skeleton boot-line nav-text" style={{ width: 110 }} />
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      </aside>
+      <main className="main">
+        <div className="content">
+          <ContentSkeleton />
+        </div>
+      </main>
+    </div>
   );
 }

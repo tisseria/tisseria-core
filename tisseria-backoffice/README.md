@@ -1,47 +1,45 @@
 # TISSERIA Backoffice
 
-Minimal Vite + TypeScript SPA aligned with **tisseria-iam-service** human authentication (opaque challenges, password recovery, voluntary TOTP, compromise).
+Next.js 15 administration console for Tisseria products: identities and memberships, roles, effective access, Security Catalog and account security. It talks only to **tisseria-api-gateway**, never directly to IAM.
 
 ## Local setup
 
 1. Copy `.env.example` to `.env.local`.
 2. IAM on **8081** (`tisseria-iam-service`, profile `local`) and **API gateway** on **8888**
-   (`tisseria-api-gateway`, profile `local`). Ajouter `127.0.0.1 api.tisseria.com` dans
-   `/etc/hosts`. Configurer `VITE_GATEWAY_BASE_URL=http://api.tisseria.com:8888` dans `.env.local`.
-   Côté IAM (obligatoire pour login, sinon `UNKNOWN_PRODUCT: tisseria`) :
-   `export TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET=…` avant `mvn spring-boot:run -Dspring-boot.run.profiles=local`.
-3. Start the app:
+   (`tisseria-api-gateway`, profile `local`). Add `127.0.0.1 api.tisseria.com` to `/etc/hosts`
+   and set `NEXT_PUBLIC_GATEWAY_BASE_URL=http://api.tisseria.com:8888`.
+   IAM needs `TISSERIA_HUMAN_CLIENT_SECRET` (otherwise `UNKNOWN_PRODUCT: tisseria`).
+3. Optional: run `tisseria-docs` on port 3000 for the Guides links (`NEXT_PUBLIC_DOCS_BASE_URL`).
+4. Start the console:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/`. The shell is the Console V1.0 (Terracotta Weave). Sidebar: sign-in, password recovery, session overview, effective access, machine token, security, settings.
+Open `http://localhost:3201/`.
 
-After sign-in, the dashboard decodes the Cognito token locally for display, then calls
-`GET /access/context/me/{tenantId}` once via the gateway (`VITE_DEFAULT_TENANT_ID`, default
-`local`) and lists **effective permissions** from IAM. The browser does not call `/me`.
+## What the console calls
 
-### H2M flows
-
-| Route | Purpose |
+| Area | Gateway calls |
 | --- | --- |
-| `/` | `POST /auth/login` (gateway → IAM) — `AUTHENTICATED` / `CHALLENGE_REQUIRED` |
-| (in-flow) | `POST /auth/login/challenges/{challengeId}/respond` |
-| `/forgot` | `POST /auth/password/forgot` |
-| `/reset` | `POST /auth/password/confirm` |
-| `/dashboard` | Local Cognito claims, `GET /access/context/me/{tenantId}`, optional MFA TOTP, `POST /auth/security/compromise` |
+| Sign-in, challenges, recovery | `POST /auth/login`, `POST /auth/login/challenges/{id}/respond`, `POST /auth/password/forgot`, `POST /auth/password/confirm` |
+| Session | `GET /auth/me`, `POST /auth/logout` |
+| Client context and effective access | `GET /access/context/me/{tenantId}` |
+| Identities (memberships) | `/tenants/{tenantId}/memberships/**` |
+| Roles | `/tenants/{tenantId}/roles/**` |
+| Security Catalog | `GET /api/v1/products/{code}/permissions` (fallback `/v1/products/permissions`) |
+| Account security | `POST /auth/mfa/totp/enroll`, `POST /auth/mfa/totp/verify`, `POST /auth/security/compromise` |
 
-The browser never sees Cognito client secrets or provider sessions. Only opaque `challenge.id` values are reused.
+Challenge types handled: `PASSWORD_CHANGE_REQUIRED` (including `reason=SECURITY_COMPROMISE`), `TOTP_MFA_REQUIRED`, `MFA_SETUP_REQUIRED`, `MFA_SELECTION_REQUIRED` (TOTP only).
 
-Challenge types supported in the UI: `PASSWORD_CHANGE_REQUIRED` (including `reason=SECURITY_COMPROMISE`), `TOTP_MFA_REQUIRED`, `MFA_SETUP_REQUIRED`, `MFA_SELECTION_REQUIRED` (TOTP only; SMS is policy-blocked server-side).
+## Security
+- Only the access token is kept, in `sessionStorage`. The refresh token returned at login is discarded; tokens are never decoded or displayed.
+- Challenge identifiers, secrets and provider sessions are never rendered. The TOTP setup key is shown only during setup.
+- Actions are gated with the effective permissions from IAM; IAM remains the authority.
 
-Errors display IAM `AUTHENTICATION_FAILED` messages and codes when present.
-
-### M2M
-
-**Get machine token** calls `POST /auth/m2m/token` then `GET /auth/m2m/context` via the gateway
-(secret M2M reste côté IAM).
-
-See also `tisseria-iam-service/docs/authentication-frontend-scenarios.md`.
+## Documentation
+- Design and screen conventions: `.cursor/skills/tisseria-ui`, `.cursor/skills/tisseria-console`.
+- Overhaul decisions, acceptance results, backend needs and missing guides: `docs/ui-refactor.md`.
+- Visual acceptance with synthetic data: `docs/recette/mock-gateway.js` (never imported by the app).
+- Authentication scenarios: `tisseria-iam-service/docs/authentication-frontend-scenarios.md`.

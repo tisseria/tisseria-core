@@ -1,19 +1,3 @@
-export type CognitoTokenClaims = Record<string, unknown> & {
-  sub?: string;
-  preferred_username?: string;
-  email?: string;
-  username?: string;
-  client_id?: string;
-  exp?: number;
-};
-
-export type IamMachine = {
-  authenticated: boolean;
-  clientId: string;
-  productCode: string;
-  scopes: string[];
-};
-
 export type AuthChallenge = {
   id: string;
   type: string;
@@ -24,19 +8,11 @@ export type AuthChallenge = {
   } | null;
 };
 
+// The IAM login payload also carries a refresh token. The console never reads, stores or forwards it.
 export type HumanLoginResponse = {
   status: 'AUTHENTICATED' | 'CHALLENGE_REQUIRED';
   accessToken?: string | null;
-  tokenType?: string | null;
-  expiresIn?: number | null;
-  refreshToken?: string | null;
   challenge?: AuthChallenge | null;
-};
-
-export type M2mTokenResult = {
-  accessToken: string;
-  tokenType?: string;
-  expiresIn?: number;
 };
 
 export type RestrictedPermission = {
@@ -47,25 +23,11 @@ export type RestrictedPermission = {
 export type EffectiveAccessContext = {
   productId: string;
   tenantId: string;
-  userId: string;
   membershipId: string;
   roles: string[];
   effectivePermissions: string[];
   restrictedPermissions: RestrictedPermission[];
   validUntil: string;
-};
-
-export type InternalJwtPreview = {
-  tokenUse: string;
-  accessToken?: string | null;
-  claims: Record<string, string>;
-  error?: string | null;
-};
-
-export type CatalogPermissionsHeadline = {
-  productCode: string;
-  displayName?: string;
-  permissions?: { code: string }[];
 };
 
 export class PasswordRecoveryRequiredError extends Error {
@@ -80,12 +42,13 @@ export function iamConfig() {
     gatewayBaseUrl: (process.env.NEXT_PUBLIC_GATEWAY_BASE_URL ?? '').replace(/\/$/, ''),
     productCode: (process.env.NEXT_PUBLIC_PRODUCT_CODE ?? 'tisseria').trim() || 'tisseria',
     defaultTenantId: (process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID ?? 'local').trim() || 'local',
+    docsBaseUrl: (process.env.NEXT_PUBLIC_DOCS_BASE_URL ?? '').replace(/\/$/, ''),
   };
 }
 
 export function assertConfig(): void {
   if (!iamConfig().gatewayBaseUrl) {
-    throw new Error('Missing env: VITE_GATEWAY_BASE_URL. Copy .env.example to .env.local');
+    throw new Error('Missing env: NEXT_PUBLIC_GATEWAY_BASE_URL. Copy .env.example to .env.local');
   }
 }
 
@@ -97,11 +60,6 @@ function authPath(suffix: string): string {
 function accessPath(suffix: string): string {
   const path = suffix.startsWith('/') ? suffix : `/${suffix}`;
   return `${iamConfig().gatewayBaseUrl}/access${path}`;
-}
-
-function devPath(suffix: string): string {
-  const path = suffix.startsWith('/') ? suffix : `/${suffix}`;
-  return `${iamConfig().gatewayBaseUrl}/dev${path}`;
 }
 
 function productPath(suffix: string): string {
@@ -124,42 +82,6 @@ async function readIamError(response: Response): Promise<string> {
   return (await parseIamFailure(response)).message;
 }
 
-export function decodeTokenClaims(accessToken: string): CognitoTokenClaims {
-  const payload = accessToken.split('.')[1];
-  if (!payload) throw new Error('Invalid Cognito access token.');
-  const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
-  try {
-    return JSON.parse(atob(padded)) as CognitoTokenClaims;
-  } catch {
-    throw new Error('Unable to decode Cognito access token claims.');
-  }
-}
-
-export function tokenClaim(claims: CognitoTokenClaims, name: string): string {
-  const value = claims[name];
-  return typeof value === 'string' && value.trim() ? value.trim() : '—';
-}
-
-export function tokenDisplayName(claims: CognitoTokenClaims): string {
-  if (tokenClaim(claims, 'preferred_username') !== '—') return tokenClaim(claims, 'preferred_username');
-  if (tokenClaim(claims, 'email') !== '—') return tokenClaim(claims, 'email');
-  if (tokenClaim(claims, 'username') !== '—') return tokenClaim(claims, 'username');
-  return tokenClaim(claims, 'sub');
-}
-
-export function shortenJwt(jwt: string): string {
-  const trimmed = jwt.trim();
-  if (trimmed.length <= 48) return trimmed;
-  return `${trimmed.slice(0, 24)}…${trimmed.slice(-16)}`;
-}
-
-export function formatValidUntil(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
 export async function submitLogin(username: string, password: string): Promise<HumanLoginResponse> {
   const response = await fetch(authPath('/login'), {
     method: 'POST',
@@ -172,7 +94,15 @@ export async function submitLogin(username: string, password: string): Promise<H
     if (failure.code === 'PASSWORD_RESET_REQUIRED') throw new PasswordRecoveryRequiredError(username);
     throw new Error(failure.message);
   }
-  return (await response.json()) as HumanLoginResponse;
+  return pickLoginFields(await response.json());
+}
+
+function pickLoginFields(body: Record<string, unknown>): HumanLoginResponse {
+  return {
+    status: body.status as HumanLoginResponse['status'],
+    accessToken: typeof body.accessToken === 'string' ? body.accessToken : null,
+    challenge: (body.challenge as AuthChallenge | null | undefined) ?? null,
+  };
 }
 
 export async function respondToChallenge(
@@ -185,7 +115,7 @@ export async function respondToChallenge(
     body: JSON.stringify({ productCode: iamConfig().productCode, ...fields }),
   });
   if (!response.ok) throw new Error(await readIamError(response));
-  return (await response.json()) as HumanLoginResponse;
+  return pickLoginFields(await response.json());
 }
 
 export async function passwordForgot(username: string): Promise<void> {
@@ -236,55 +166,46 @@ export async function reportCompromise(accessToken: string): Promise<void> {
   if (!response.ok) throw new Error(await readIamError(response));
 }
 
-export async function fetchInternalJwtPreview(accessToken: string): Promise<InternalJwtPreview> {
-  const response = await fetch(devPath('/internal-jwt/preview'), {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
-  });
-  const body = (await response.json().catch(() => null)) as InternalJwtPreview | null;
-  if (!response.ok) throw new Error(body?.error?.trim() || `Platform JWT preview failed (${response.status}).`);
-  if (body?.error) throw new Error(body.error);
-  return body ?? { tokenUse: 'tisseria-internal', claims: {} };
-}
-
-export async function fetchCatalogPermissionsHeadline(accessToken: string): Promise<CatalogPermissionsHeadline> {
-  const response = await fetch(productPath('/v1/products/permissions'), {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
-  });
-  if (!response.ok) throw new Error(`Catalog API ${response.status}`);
-  return (await response.json()) as CatalogPermissionsHeadline;
+export class ConsoleAccessDeniedError extends Error {
+  constructor() {
+    super('CONSOLE_ACCESS_DENIED');
+    this.name = 'ConsoleAccessDeniedError';
+  }
 }
 
 export async function fetchMyEffectiveAccess(accessToken: string, tenantId: string): Promise<EffectiveAccessContext> {
   const response = await fetch(accessPath(`/context/me/${encodeURIComponent(tenantId)}`), {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+      'X-Tisseria-Tenant-Id': tenantId,
+    },
   });
+  if (response.status === 401) throw new SessionExpiredError();
+  if (response.status === 403) throw new ConsoleAccessDeniedError();
   if (!response.ok) throw new Error(await readIamError(response));
   return (await response.json()) as EffectiveAccessContext;
 }
 
-export async function fetchM2mToken(): Promise<M2mTokenResult> {
-  const response = await fetch(authPath('/m2m/token'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ productCode: iamConfig().productCode }),
-  });
-  if (!response.ok) throw new Error(await readIamError(response));
-  return (await response.json()) as M2mTokenResult;
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('SESSION_EXPIRED');
+    this.name = 'SessionExpiredError';
+  }
 }
 
-export async function fetchM2mContext(accessToken: string): Promise<IamMachine> {
-  const response = await fetch(authPath('/m2m/context'), {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (response.status === 401) throw new Error('Machine token expired or invalid.');
-  if (!response.ok) throw new Error(`IAM returned ${response.status}.`);
-  return (await response.json()) as IamMachine;
+export class ForbiddenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
 }
 
 export type AuthenticatedUser = {
   authenticated: boolean;
   userId: string;
   preferredUsername?: string | null;
+  membershipUsername?: string | null;
   email?: string | null;
   username?: string | null;
   productCode: string;
@@ -309,14 +230,71 @@ export type ProductCatalog = {
   permissions: CatalogPermission[];
 };
 
+export async function fetchProductGrantDecision(
+  accessToken: string,
+  targetProductId: string,
+  tenantId?: string,
+): Promise<boolean> {
+  const query = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+  const body = await iamJson<{ allowed: boolean }>(
+    await fetch(accessPath(`/grant-decisions/${encodeURIComponent(targetProductId)}${query}`), {
+      headers: bearer(accessToken),
+    }),
+  );
+  return body.allowed;
+}
+
+export async function listRegisteredProducts(accessToken: string): Promise<string[]> {
+  const { productCodes } = await iamJson<{ productCodes: string[] }>(
+    await fetch(productPath('/v1/products'), { headers: bearer(accessToken) }),
+  );
+  return productCodes;
+}
+
+export type ProductGrantKey = { sourceProductId: string; subject: string; targetProductId: string };
+export type ProductGrant = { productGlobal: boolean; tenantIds: string[] };
+
+export class ProductGrantConflictError extends Error {
+  constructor() {
+    super('Product grant changed concurrently');
+    this.name = 'ProductGrantConflictError';
+  }
+}
+
+function productGrantPath({ sourceProductId, subject, targetProductId }: ProductGrantKey): string {
+  return accessPath(`/grants/${[sourceProductId, subject, targetProductId].map(encodeURIComponent).join('/')}`);
+}
+
+export async function getProductGrant(accessToken: string, key: ProductGrantKey): Promise<ProductGrant> {
+  return iamJson(await fetch(productGrantPath(key), { headers: bearer(accessToken), cache: 'no-store' }));
+}
+
+export async function replaceProductGrant(accessToken: string, key: ProductGrantKey, grant: ProductGrant): Promise<ProductGrant> {
+  const response = await fetch(productGrantPath(key), {
+    method: 'PUT',
+    headers: bearer(accessToken, true),
+    body: JSON.stringify(grant),
+  });
+  if (response.status === 409) throw new ProductGrantConflictError();
+  return iamJson(response);
+}
+
 export type Membership = {
   membershipId: string;
   productId: string;
   tenantId: string;
-  userId: string;
+  externalId: string;
   roles: string[];
-  state: 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
+  state: 'INVITED' | 'ACTIVATION_PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
   origin: 'ACCOUNT_OPENING' | 'GRANTED';
+  username?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  phoneNumber?: string | null;
+  email?: string | null;
+  createdAt?: string | null;
+  lastLoginAt?: string | null;
+  emailVerified?: boolean | null;
 };
 
 export type ProductRoleSummary = {
@@ -345,6 +323,8 @@ function bearer(accessToken: string, json = false): HeadersInit {
 }
 
 async function iamJson<T>(response: Response): Promise<T> {
+  if (response.status === 401) throw new SessionExpiredError();
+  if (response.status === 403) throw new ForbiddenError(await readIamError(response));
   if (!response.ok) throw new Error(await readIamError(response));
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -362,8 +342,15 @@ export async function logout(accessToken: string): Promise<void> {
   await iamJson<void>(await fetch(authPath('/logout'), { method: 'POST', headers: bearer(accessToken) }));
 }
 
-export async function fetchProductCatalog(accessToken: string): Promise<ProductCatalog> {
-  return iamJson(await fetch(productPath('/v1/products/permissions'), { headers: bearer(accessToken) }));
+export async function fetchProductCatalog(accessToken: string, productCode = iamConfig().productCode): Promise<ProductCatalog> {
+  const specific = await fetch(productPath(`/api/v1/products/${encodeURIComponent(productCode)}/permissions`), {
+    headers: bearer(accessToken),
+  });
+  if (specific.ok) return (await specific.json()) as ProductCatalog;
+  if (productCode === iamConfig().productCode) {
+    return iamJson(await fetch(productPath('/v1/products/permissions'), { headers: bearer(accessToken) }));
+  }
+  throw new Error(await readIamError(specific));
 }
 
 export async function listMemberships(accessToken: string, tenantId: string): Promise<Membership[]> {
@@ -373,17 +360,62 @@ export async function listMemberships(accessToken: string, tenantId: string): Pr
   return body.memberships;
 }
 
+export async function getMembership(accessToken: string, tenantId: string, membershipId: string): Promise<Membership> {
+  return iamJson(
+    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}`), { headers: bearer(accessToken) }),
+  );
+}
+
+export type CollaboratorProductAccessPayload = {
+  targetProductId: string;
+  productGlobal?: boolean;
+  tenantIds?: string[];
+};
+
+export type CreateCollaboratorPayload = {
+  username: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber?: string;
+  roles: string[];
+  sendInvitation: boolean;
+  productAccess?: CollaboratorProductAccessPayload[];
+};
+
+export type CreateCollaboratorResult = {
+  membership: Membership;
+  loginUsername: string;
+  identityCreated: boolean;
+  invitationSent: boolean;
+  temporaryPassword?: string | null;
+};
+
+export async function createCollaborator(
+  accessToken: string,
+  tenantId: string,
+  payload: CreateCollaboratorPayload,
+): Promise<CreateCollaboratorResult> {
+  return iamJson(
+    await fetch(tenantPath(tenantId, '/collaborators'), {
+      method: 'POST',
+      headers: bearer(accessToken, true),
+      body: JSON.stringify(payload),
+    }),
+  );
+}
+
 export async function createMembership(
   accessToken: string,
   tenantId: string,
-  userId: string,
+  externalId: string,
   roles: string[],
 ): Promise<Membership> {
   return iamJson(
     await fetch(tenantPath(tenantId, '/memberships'), {
       method: 'POST',
       headers: bearer(accessToken, true),
-      body: JSON.stringify({ userId, roles }),
+      body: JSON.stringify({ externalId, roles }),
     }),
   );
 }
@@ -391,11 +423,11 @@ export async function createMembership(
 export async function membershipAction(
   accessToken: string,
   tenantId: string,
-  userId: string,
+  membershipId: string,
   action: 'suspend' | 'activate' | 'remove',
 ): Promise<Membership> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(userId)}/${action}`), {
+    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/${action}`), {
       method: 'POST',
       headers: bearer(accessToken),
     }),
@@ -405,11 +437,11 @@ export async function membershipAction(
 export async function replaceMembershipRoles(
   accessToken: string,
   tenantId: string,
-  userId: string,
+  membershipId: string,
   roles: string[],
 ): Promise<Membership> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(userId)}/roles`), {
+    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/roles`), {
       method: 'POST',
       headers: bearer(accessToken, true),
       body: JSON.stringify({ roles }),
@@ -459,9 +491,93 @@ export async function replaceRole(
   );
 }
 
+export type CollaboratorProductAccessSummary = {
+  accessibleProducts: number;
+  authorizedTenants: number;
+  assignedRoles: number;
+};
+
+export type CollaboratorRoleOption = {
+  code: string;
+  name: string;
+};
+
+export type CollaboratorTenantAccess = {
+  tenantId: string;
+  enabled: boolean;
+  membershipId?: string | null;
+  membershipState?: string | null;
+  roles: string[];
+};
+
+export type CollaboratorProductEntry = {
+  productId: string;
+  displayName: string;
+  productGlobal: boolean;
+  accessibleTenantCount: number;
+  totalTenantCount: number;
+  availableRoles: CollaboratorRoleOption[];
+  tenants: CollaboratorTenantAccess[];
+};
+
+export type CollaboratorProductAccess = {
+  sourceProductId: string;
+  subject: string;
+  summary: CollaboratorProductAccessSummary;
+  products: CollaboratorProductEntry[];
+};
+
+export async function listTargetProductRoles(
+  accessToken: string,
+  tenantId: string,
+  targetProductId: string,
+): Promise<CollaboratorRoleOption[]> {
+  const body = await iamJson<{ productId: string; roles: CollaboratorRoleOption[] }>(
+    await fetch(tenantPath(tenantId, `/products/${encodeURIComponent(targetProductId)}/roles`), {
+      headers: bearer(accessToken),
+    }),
+  );
+  return body.roles;
+}
+
+export async function getCollaboratorProductAccess(
+  accessToken: string,
+  tenantId: string,
+  subject: string,
+): Promise<CollaboratorProductAccess> {
+  return iamJson(
+    await fetch(tenantPath(tenantId, `/collaborators/${encodeURIComponent(subject)}/product-access`), {
+      headers: bearer(accessToken),
+    }),
+  );
+}
+
+export async function updateCollaboratorTenantAccess(
+  accessToken: string,
+  tenantId: string,
+  subject: string,
+  targetProductId: string,
+  targetTenantId: string,
+  body: { enabled: boolean; roles: string[] },
+): Promise<CollaboratorProductAccess> {
+  return iamJson(
+    await fetch(
+      tenantPath(
+        tenantId,
+        `/collaborators/${encodeURIComponent(subject)}/product-access/${encodeURIComponent(targetProductId)}/tenants/${encodeURIComponent(targetTenantId)}`,
+      ),
+      {
+        method: 'PUT',
+        headers: bearer(accessToken, true),
+        body: JSON.stringify(body),
+      },
+    ),
+  );
+}
+
 export const sessionKeys = {
   human: 'access_token',
-  machine: 'm2m_access_token',
   recovery: 'expect_security_recovery',
   emailHint: 'recovery_email_hint',
+  tenant: 'tisseria.tenant',
 } as const;
