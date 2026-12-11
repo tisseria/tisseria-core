@@ -12,7 +12,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 
-// Sur les routes /api (préfixe) : valide Cognito, mint JWT interne, remplace Authorization.
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)
 class InternalAccessTokenExchangeFilter(
@@ -21,7 +20,10 @@ class InternalAccessTokenExchangeFilter(
 
   override fun shouldNotFilter(request: HttpServletRequest): Boolean {
     val path = request.requestURI.orEmpty()
-    return !path.startsWith("/api/") && !path.startsWith("/v1/")
+    return path.startsWith("/auth/") ||
+      path.startsWith("/actuator/") ||
+      path.startsWith("/.well-known/") ||
+      path.startsWith("/dev/")
   }
 
   override fun doFilterInternal(
@@ -29,7 +31,14 @@ class InternalAccessTokenExchangeFilter(
     response: HttpServletResponse,
     filterChain: FilterChain,
   ) {
-    when (val outcome = exchangeService.exchange(request.getHeader(HttpHeaders.AUTHORIZATION), request.getHeader("Host"))) {
+    when (
+      val outcome =
+        exchangeService.exchange(
+          authorizationHeader = request.getHeader(HttpHeaders.AUTHORIZATION),
+          hostHeader = request.getHeader("Host"),
+          tenantHeader = request.getHeader("X-Tisseria-Tenant-Id"),
+        )
+    ) {
       is ExchangeOutcome.Success -> filterChain.doFilter(withBearer(request, outcome.token.accessToken), response)
       is ExchangeOutcome.Failure -> response.sendError(outcome.status, outcome.message)
     }

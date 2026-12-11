@@ -3,6 +3,7 @@ package com.tisseria.gateway.infra.jwt
 import com.tisseria.gateway.config.GatewayProperties
 import com.tisseria.gateway.infra.host.TrustedHostProductResolver
 import com.tisseria.gateway.infra.iam.IamInternalClient
+import com.tisseria.gateway.infra.registry.CachedIdentityResolver
 import com.tisseria.gateway.infra.registry.ClientRegistryHolder
 import com.tisseria.iam.lib.jwt.InternalAccessTokenMintRequest
 import com.tisseria.iam.lib.jwt.TisseriaInternalJwtEncoder
@@ -20,10 +21,11 @@ class InternalAccessTokenExchangeService(
   private val clientRegistryHolder: ClientRegistryHolder,
   private val hostProductResolver: TrustedHostProductResolver,
   private val iamInternalClient: IamInternalClient,
+  private val identityResolver: CachedIdentityResolver,
   private val properties: GatewayProperties,
 ) {
 
-  fun exchange(authorizationHeader: String?, hostHeader: String?): ExchangeOutcome {
+  fun exchange(authorizationHeader: String?, hostHeader: String?, tenantHeader: String? = null): ExchangeOutcome {
     val internalJwtEncoder =
       internalJwtEncoderProvider.ifAvailable
         ?: return ExchangeOutcome.failure(503, "Internal JWT minting is not configured")
@@ -62,6 +64,9 @@ class InternalAccessTokenExchangeService(
         }
       }
     }
+    val membershipId =
+      identityResolver.resolve(registered.productId, subject)?.userId?.trim()?.takeIf { it.isNotEmpty() }
+    val tenantId = tenantHeader?.trim()?.takeIf { it.isNotEmpty() }
     val internal =
       internalJwtEncoder.mint(
         InternalAccessTokenMintRequest(
@@ -69,6 +74,8 @@ class InternalAccessTokenExchangeService(
           productId = registered.productId,
           clientId = clientId,
           callerType = registered.callerType.name,
+          userId = membershipId,
+          tenantId = tenantId,
         ),
       )
     return ExchangeOutcome.success(
@@ -78,6 +85,7 @@ class InternalAccessTokenExchangeService(
         clientId = clientId,
         callerType = registered.callerType.name,
         subject = subject,
+        membershipId = membershipId,
       ),
     )
   }
@@ -102,6 +110,7 @@ data class MintedInternalAccessToken(
   val clientId: String,
   val callerType: String,
   val subject: String,
+  val membershipId: String? = null,
 )
 
 sealed class ExchangeOutcome {

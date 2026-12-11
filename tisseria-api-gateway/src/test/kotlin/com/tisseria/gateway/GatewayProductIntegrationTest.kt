@@ -5,6 +5,7 @@ import com.tisseria.gateway.infra.host.TrustedHostProductResolver
 import com.tisseria.gateway.infra.iam.IamInternalClient
 import com.tisseria.gateway.infra.jwt.ExchangeOutcome
 import com.tisseria.gateway.infra.jwt.InternalAccessTokenExchangeService
+import com.tisseria.gateway.infra.registry.CachedIdentityResolver
 import com.tisseria.gateway.infra.registry.CallerType
 import com.tisseria.gateway.infra.registry.ClientRegistryHolder
 import com.tisseria.gateway.infra.registry.RegisteredClient
@@ -58,9 +59,16 @@ class GatewayProductIntegrationTest {
   @Test
   fun `registry not loaded is unavailable but unknown clients are forbidden after loading`() {
     val registry = ClientRegistryHolder()
-    val exchange = InternalAccessTokenExchangeService(
-      cognitoDecoder, signingEncoder, registry, hostResolver, iamClient, gatewayProperties,
-    )
+    val exchange =
+      InternalAccessTokenExchangeService(
+        cognitoDecoder,
+        signingEncoder,
+        registry,
+        hostResolver,
+        iamClient,
+        identityResolver,
+        gatewayProperties,
+      )
     val authorization = "Bearer ${testToken()}"
     registry.markRefreshFailed("IAM unavailable")
     assertThat(exchange.exchange(authorization, "api.tisseria.com"))
@@ -80,6 +88,7 @@ class GatewayProductIntegrationTest {
   @Autowired private lateinit var signingEncoder: ObjectProvider<TisseriaInternalJwtEncoder>
   @Autowired private lateinit var hostResolver: TrustedHostProductResolver
   @Autowired private lateinit var iamClient: IamInternalClient
+  @Autowired private lateinit var identityResolver: CachedIdentityResolver
   @Autowired private lateinit var gatewayProperties: GatewayProperties
 
   @BeforeEach

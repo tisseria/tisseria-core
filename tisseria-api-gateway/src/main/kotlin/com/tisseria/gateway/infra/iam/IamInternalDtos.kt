@@ -13,7 +13,7 @@ data class RegisteredClientDto(
 data class ResolvedInternalIdentityResponse(
   val productId: String = "",
   val subject: String = "",
-  val userId: String = "",
+  val membershipId: String = "",
 )
 
 data class OAuthTokenResponse(

@@ -10,6 +10,7 @@ data class GatewayProperties(
   val hostRouting: HostRouting = HostRouting(),
   val machineAuth: MachineAuth = MachineAuth(),
   val revocation: Revocation = Revocation(),
+  val bootstrapClients: List<BootstrapClient> = emptyList(),
 ) {
   data class Services(
     val iam: String = "http://localhost:8081",
@@ -45,5 +46,11 @@ data class GatewayProperties(
   data class Revocation(
     val enabled: Boolean = true,
     val failClosed: Boolean = true,
+  )
+
+  data class BootstrapClient(
+    val clientId: String = "",
+    val productId: String = "",
+    val callerType: String = "H2M",
   )
 }

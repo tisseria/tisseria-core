@@ -33,6 +33,14 @@ spring:
                 - Path=/provisioning
               filters:
                 - RewritePath=/provisioning, /api/v1/provisioning
+            - id: tisseria-product-index
+              uri: ${tisseria.gateway.services.products.tisseria}
+              predicates:
+                - "Host=api.tisseria.com,api.tisseria.com:*"
+                - Path=/v1/products
+                - Method=GET
+              filters:
+                - RewritePath=/v1/products, /api/v1/products
             - id: tisseria-product-permissions
               uri: ${tisseria.gateway.services.products.tisseria}
               predicates:

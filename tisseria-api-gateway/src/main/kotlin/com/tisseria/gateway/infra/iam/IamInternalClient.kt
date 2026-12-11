@@ -64,7 +64,7 @@ class IamInternalClient(
       ResolvedIdentity(
         productId = response.productId,
         subject = response.subject,
-        userId = response.userId,
+        userId = response.membershipId,
       )
     } catch (ex: RestClientResponseException) {
       if (ex.statusCode == HttpStatus.NOT_FOUND) {

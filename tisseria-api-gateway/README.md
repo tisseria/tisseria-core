@@ -35,19 +35,26 @@ Ports usuels : IAM `8081`, gateway `8888`, security-catalog `8080`.
 ./docs/generate-local-jwt-keys.sh   # depuis tisseria-api-gateway
 ```
 
-Le profil `local` charge la clé via :
+Le profil `local` attend la clé de signature JWT interne via **une** de ces formes (priorité : PEM inline → base64 → fichier) :
 
-```text
-file:.local-secrets/tisseria-internal-jwt-private.pem
+1. **`TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_BASE64`** — PKCS#8 DER encodé en base64 (une ligne), pratique pour IntelliJ / CI.
+2. **`TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY`** — PEM complet, ou la même valeur base64 (détectée automatiquement).
+3. **`TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`** — `file:.local-secrets/tisseria-internal-jwt-private.pem` si besoin.
+
+Générer le base64 depuis le PEM local :
+
+```bash
+openssl pkcs8 -topk8 -nocrypt \
+  -in .local-secrets/tisseria-internal-jwt-private.pem \
+  -outform DER | base64 | tr -d '\n'
 ```
-
-(surcharge : `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION` ou PEM inline `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY`.)
 
 ### Démarrage
 
 ```bash
 cd tisseria-api-gateway
-export TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET='...'
+export TISSERIA_MACHINE_CLIENT_SECRET='...'
+export TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_BASE64='...'
 mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
@@ -55,8 +62,8 @@ IAM avec le profil **`local`** et le **même** secret machine (scope `tisseria-i
 
 ```bash
 cd tisseria-iam-service
-export TISSERIA_COGNITO_TISSERIA_HUMAN_CLIENT_SECRET='...'
-export TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET='...'
+export TISSERIA_HUMAN_CLIENT_SECRET='...'
+export TISSERIA_MACHINE_CLIENT_SECRET='...'
 mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
@@ -73,8 +80,10 @@ curl -s http://api.tisseria.com:8888/.well-known/jwks.json
 
 | Variable | Rôle |
 | --- | --- |
-| `TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET` | Token M2M vers IAM interne |
-| `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION` | Chemin PEM (défaut `file:.local-secrets/...` en `local`) |
+| `TISSERIA_MACHINE_CLIENT_SECRET` | Token M2M vers IAM interne |
+| `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_BASE64` | Clé PKCS#8 base64 (recommandé en local) |
+| `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY` | PEM inline ou base64 |
+| `TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION` | Chemin `file:` ou `classpath:` vers un PEM |
 | `TISSERIA_PRODUCT_BACKEND_URI` | Backend `tisseria` (défaut local : `http://localhost:8080`) |
 | `ESCALIA_PRODUCT_BACKEND_URI` | Backend escalia (défaut : `http://localhost:8092`) |
 

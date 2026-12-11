@@ -26,8 +26,14 @@ class ClientRegistryRefresher(
   }
 
   private fun refreshIfEnabled() {
+    val bootstrap = properties.bootstrapClients.mapNotNull { it.toRegisteredClient() }
     if (!properties.machineAuth.enabled()) {
-      log.debug("gateway.client_registry.refresh_skipped machine-auth disabled")
+      if (bootstrap.isNotEmpty()) {
+        clientRegistryHolder.replace(bootstrap)
+        log.info("gateway.client_registry.bootstrap count={} (machine-auth disabled)", bootstrap.size)
+      } else {
+        log.debug("gateway.client_registry.refresh_skipped machine-auth disabled")
+      }
       return
     }
     try {
@@ -36,8 +42,28 @@ class ClientRegistryRefresher(
       log.info("gateway.client_registry.refreshed count={}", clients.size)
     } catch (ex: Exception) {
       log.warn("gateway.client_registry.refresh_failed message={}", ex.message)
-      clientRegistryHolder.markRefreshFailed(ex.message ?: ex.javaClass.simpleName)
+      if (bootstrap.isNotEmpty()) {
+        clientRegistryHolder.replace(bootstrap)
+        log.warn("gateway.client_registry.bootstrap_fallback count={}", bootstrap.size)
+      } else {
+        clientRegistryHolder.markRefreshFailed(ex.message ?: ex.javaClass.simpleName)
+      }
     }
+  }
+
+  private fun GatewayProperties.BootstrapClient.toRegisteredClient(): RegisteredClient? {
+    val id = clientId.trim()
+    val product = productId.trim().lowercase()
+    if (id.isEmpty() || product.isEmpty()) {
+      return null
+    }
+    val type =
+      when (callerType.trim().uppercase()) {
+        "H2M" -> CallerType.H2M
+        "M2M" -> CallerType.M2M
+        else -> return null
+      }
+    return RegisteredClient(clientId = id, productId = product, callerType = type)
   }
 
   companion object {

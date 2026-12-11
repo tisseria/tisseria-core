@@ -10,7 +10,9 @@ tisseria:
       mint:
         enabled: ${TISSERIA_INTERNAL_JWT_MINT_ENABLED:true}
         issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
+        # Priorité : PEM inline → base64 → fichier (défaut = sortie de docs/generate-local-jwt-keys.sh).
         signing-private-key-pem: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY:}
+        signing-private-key-base64: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_BASE64:}
         signing-private-key-location: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION:file:.local-secrets/tisseria-internal-jwt-private.pem}
         access-ttl-seconds: ${TISSERIA_INTERNAL_JWT_ACCESS_TTL:900}
         key-id: tisseria-internal-1
@@ -30,11 +32,24 @@ tisseria:
     host-routing:
       base-domain: api.tisseria.com
       default-product-id: tisseria
-    machine-auth:
-      token-uri: https://ca-central-15tmrfcr2d.auth.ca-central-1.amazoncognito.com/oauth2/token
-      client-id: 2hppfq6s3otnsknahm74e0uric
-      client-secret: ${TISSERIA_COGNITO_TISSERIA_MACHINE_CLIENT_SECRET:}
-      scope: tisseria-iam/gateway-internal
+    bootstrap-clients:
+      - client-id: 1d8aunl4rqn1v5rtqhipd7qh1g
+        product-id: tisseria
+        caller-type: H2M
+      - client-id: 7dldcup02e8jd5fr69n7qge8rr
+        product-id: tisseria
+        caller-type: M2M
+      - client-id: 6e2bvc08qgssveafoh8mpgkaqa
+        product-id: escalia
+        caller-type: H2M
+      - client-id: 2hppfq6s3otnsknahm74e0uric
+        product-id: escalia
+        caller-type: M2M
     revocation:
       enabled: ${TISSERIA_GATEWAY_REVOCATION_ENABLED:true}
-      fail-closed: ${TISSERIA_GATEWAY_REVOCATION_FAIL_CLOSED:true}
+      fail-closed: ${TISSERIA_GATEWAY_REVOCATION_FAIL_CLOSED:false}
+    machine-auth:
+      token-uri: https://ca-central-15tmrfcr2d.auth.ca-central-1.amazoncognito.com/oauth2/token
+      client-id: 7dldcup02e8jd5fr69n7qge8rr
+      client-secret: ${TISSERIA_MACHINE_CLIENT_SECRET:}
+      scope: tisseria-iam/gateway-internal
