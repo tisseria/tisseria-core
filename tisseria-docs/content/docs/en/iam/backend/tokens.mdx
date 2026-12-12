@@ -13,15 +13,15 @@ A caller holds a Cognito access token. A product backend, on `/api/**`, receives
 
 A human client, typically a BFF, obtains this token with `POST /auth/login` on the product host. The body is the username and password. The client secret stays on IAM.
 
-The response is `200`. `status: AUTHENTICATED` means `accessToken` is present. `status: CHALLENGE_REQUIRED` means there is no token yet: read `challenge.id` and `challenge.type`, then `POST /auth/login/challenges/{challengeId}/respond` with exactly one of `code`, `newPassword`, or `method`.
+The response is `200`. `status: AUTHENTICATED` means `accessToken` is present. When the header `X-Tisseria-Tenant-Id` is present, the same response contains `context` for that tenant and the gateway writes the cache line. Without that header, the token is returned alone. `status: CHALLENGE_REQUIRED` means there is no token yet: read `challenge.id` and `challenge.type`, then `POST /auth/login/challenges/{challengeId}/respond` with exactly one of `code`, `newPassword`, or `method`. The challenge does not contain a context. The challenge response contains one when the status becomes `AUTHENTICATED` and the tenant header is present.
 
-The gateway issues the internal JWT later, when that same access token is presented on `/api/**`. The registered client for the host must be a human client. The internal claim `caller_type` is then `H2M`. A token for one product is refused on the other host.
+The gateway issues the internal JWT later, when that same access token is presented on `/api/**`. Only a human client (`H2M`) of the host product is accepted. The internal claim `caller_type` is then `H2M`. A registered machine client on `/api/**` receives `403` and no internal JWT is minted. A token for one product is refused on the other host. `POST /signup` and `POST /provisioning` stay outside this exchange: IAM receives the original bearer.
 
-When the access token is near expiry, `POST /auth/refresh` on the same host. The body is the username and the refresh token. Do not send the client secret. IAM calls Cognito and does not keep the refresh token. The response is a new `accessToken`. The product keeps its access context until `validUntil`: a new token does not change the rights.
+When the access token is near expiry, `POST /auth/refresh` on the same host. The body is the username and the refresh token. Do not send the client secret. IAM calls Cognito and does not keep the refresh token. The response is a new `accessToken`. The gateway context line stays until `validUntil`: a new token does not change the rights.
 
 Switching tenant does not mint a token. Call `GET /access/context/me/{tenantId}` with the same human bearer. The response contains only that tenant. A missing membership is `403`. A valid Cognito token does not create a membership or an `OWNER` access context.
 
-`POST /auth/logout` with the human bearer revokes the Cognito session. The product then drops its local access context. The access token already signed stays acceptable until `exp`. A membership change publishes `AccessContextInvalidated` so the product drops the cache before `validUntil`. See [Access invalidation](/docs/iam/backend/invalidation).
+`POST /auth/logout` with the human bearer revokes the Cognito session. The access token already signed stays acceptable until `exp`. This call does not publish `AccessContextInvalidated`. The gateway line stays until `validUntil`, or until that event. See [Access invalidation](/docs/iam/backend/invalidation).
 
 ## Machine to machine
 
@@ -33,7 +33,7 @@ curl -s -X POST http://escalia.api.tisseria.com:8888/auth/m2m/token \
   -d '{}'
 ```
 
-Use the returned `accessToken` on `/api/**` the same way as a human token. The internal claim `caller_type` is then `M2M`. `GET /auth/m2m/context` with that token returns the machine context. A human token on that route is `403`.
+Do not use this token on `/api/**`. A machine client receives `403` there, and no internal JWT is minted. `GET /auth/m2m/context` with that token returns the machine context. A human token on that route is `403`.
 
 ## Internal JWT
 
@@ -50,6 +50,6 @@ Minted only by the gateway, after the Cognito token, the host, the registered cl
 | `client_id` | Cognito client that obtained the access token |
 | `caller_type` | `H2M` or `M2M` |
 
-The internal token does not carry the permission list. Read [effective access](/docs/iam?tab=access) when a decision needs roles or a commercial restriction.
+The internal token does not carry the permission list. On `/api/**`, the gateway attaches the cached context in `X-Tisseria-Access-Context`. The backend reads that copy. [Effective access](/docs/iam?tab=access) remains the IAM calculation when the line is missing.
 
 The private signing key stays on the gateway. Backends only receive the public JWKS. The checks and the Spring configuration are on [Spring integration](/docs/iam/backend/spring). The two caller journeys are drawn on [Sign in](/docs/playground/sign-in) and [Call Escalia](/docs/playground/call-escalia).

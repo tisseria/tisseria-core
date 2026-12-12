@@ -8,6 +8,7 @@ jeux-cherche-et-trouve/
 *.iml
 /.local-secrets/
 /env/
+/escalia-test/
 **/docs/
 !tisseria-docs/content/docs/
 !tisseria-docs/content/docs/**

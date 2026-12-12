@@ -117,24 +117,24 @@ La révocation est appliquée sur la passerelle avant l'émission du JWT interne
 
 ## Ouvrir un compte
 
-Lorsque `tisseria.security.account.gateway-base-url` est défini, la bibliothèque enregistre `IamAccountClient`. Escalia appelle `openAccount` une fois. La bibliothèque appelle `POST /auth/m2m/token` sur cet hôte, garde `accessToken` jusqu'à expiration, puis appelle `POST /provisioning` avec `Authorization: Bearer`. Le compte suivant réutilise le jeton. Le secret machine reste dans IAM. La bibliothèque n'appelle pas Cognito et n'écrit ni le mot de passe ni le jeton dans les logs.
+Le BFF appelle `POST /signup` sur l'hôte du produit, sans bearer. Le produit vient de l'hôte : `escalia.api.tisseria.com` ouvre un compte `escalia`. La passerelle termine l'appel. Elle demande le jeton machine, appelle le provisioning, connecte l'humain, puis lit le contexte d'accès. Le jeton machine reste dans la passerelle. Le backend produit n'est pas sur ce chemin et ne demande pas de jeton machine.
 
-```yaml
-tisseria:
-  security:
-    account:
-      gateway-base-url: http://escalia.api.tisseria.com:8888
+```bash
+curl -s -X POST http://escalia.api.tisseria.com:8888/signup \
+  -H 'content-type: application/json' \
+  -d '{"username":"marie@escalia.example","email":"marie@escalia.example","password":"…","consumerReference":"signup-marie"}'
 ```
+
+`AUTHENTICATED` renvoie le jeton humain, `tenantId`, `membershipId`, `role`, `origin` et `context`. `CHALLENGE_REQUIRED` renvoie le défi et les identifiants du compte, sans contexte. Le mot de passe est exigé sur le fil. Il n'est pas journalisé et il n'apparaît pas dans le playground. Le parcours est sur [Enregistrement](/fr/docs/playground/registration).
+
+## Permissions effectives
+
+Le JWT interne identifie l'appelant. Il ne porte pas les permissions. Sur `/api/**`, la passerelle joint le contexte déjà en cache dans l'en-tête `X-Tisseria-Access-Context`. `RequireAllEffectivePermissions` lit la copie mémoire de `tisseria-iam-lib`. Cette copie expire à `validUntil`. Une ligne jointe plus récente la remplace. Le produit n'appelle pas `GET /access/context/me/{tenantId}` à chaque requête.
 
 ```kotlin
-val opened = accounts.openAccount(
-    OpenAccount(
-        username = "marie@escalia.example",
-        email = "marie@escalia.example",
-        password = password,
-        consumerReference = "signup-marie",
-    ),
-)
+@GetMapping("/api/v1/tenants/{tenantId}/leases")
+@RequireAllEffectivePermissions("leases-read")
+fun list(@PathVariable tenantId: String): Map<String, String>
 ```
 
-`opened.tenantId` est le client inventé par IAM. Le mot de passe est exigé sur le fil et n'apparaît pas dans le playground.
+IAM garde son propre vérificateur, qui recalcule. Le vérificateur de la bibliothèque n'est enregistré que lorsqu'aucun autre n'existe.

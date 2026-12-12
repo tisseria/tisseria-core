@@ -10,7 +10,7 @@ ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all iam gateway catalog job docs docs-serve backoffice backoffice-serve
+.PHONY: help all iam gateway catalog job escalia docs docs-serve backoffice backoffice-serve
 
 help:
 	@printf '%s\n' \
@@ -18,6 +18,7 @@ help:
 	  'make gateway     Passerelle     http://localhost:8888   env/gateway.env' \
 	  'make catalog     Catalogue      http://localhost:8080   env/catalog.env' \
 	  'make job         Job            http://localhost:8082   env/job.env' \
+	  'make escalia     Escalia test   http://localhost:8092   env/escalia.env     (dossier local)' \
 	  'make docs        Documentation  http://localhost:3000   env/docs.env        (dev)' \
 	  'make docs-serve  Documentation  http://localhost:3000   build puis start' \
 	  'make backoffice  Backoffice     http://localhost:3201   env/backoffice.env  (dev)' \
@@ -39,6 +40,10 @@ catalog:
 
 job:
 	@$(call run-spring,tisseria-job,job,http://localhost:8082)
+
+escalia:
+	@test -d $(ROOT)/escalia-test
+	@$(call run-spring,escalia-test,escalia,http://localhost:8092)
 
 docs:
 	@$(call run-node,tisseria-docs,docs,http://localhost:3000,dev)

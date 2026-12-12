@@ -25,7 +25,6 @@ const context = (roles: string[], permissions: string[]) => ({
   body: {
     productId: 'escalia',
     tenantId: tenant,
-    userId: user,
     membershipId: 'mbr-paul',
     roles,
     effectivePermissions: permissions,
@@ -42,7 +41,7 @@ function story(action: Action, fr: boolean): Exchange[] {
     invalidationId: 'inv-example',
     productId: 'escalia',
     tenantId: tenant,
-    userId: user,
+    membershipId: 'mbr-paul',
     occurredAt: '2026-12-04T15:00:00Z',
     reason: spec.reason,
     contractVersion: 1,
@@ -187,17 +186,17 @@ function story(action: Action, fr: boolean): Exchange[] {
     {
       n: 7,
       from: 'Kafka',
-      to: 'Escalia',
+      to: gateway,
       label: fr ? 'Livrer l’invalidation' : 'Deliver the invalidation',
       method: 'EVENT',
       url: 'tisseria.local.iam.escalia.events',
       request: event,
       response: { status: 200, body: { duplicate: false } },
       note: fr
-        ? 'Au moins une fois. Le même invalidationId est le même avis. Escalia ne met pas à jour le cache avec ce message : il dit seulement que le contexte est périmé.'
-        : 'At least once. The same invalidationId is the same notice. Escalia does not update the cache from this message: it only says the context is stale.',
+        ? 'Au moins une fois. Le même invalidationId est le même avis. Seule la passerelle consomme ce topic. Le message ne porte pas les nouvelles permissions.'
+        : 'At least once. The same invalidationId is the same notice. Only the gateway consumes this topic. The message does not carry the new permissions.',
       cast: {
-        chapter: fr ? '4 · Escalia jette le cache' : '4 · Escalia drops the cache',
+        chapter: fr ? '4 · La passerelle jette la ligne' : '4 · The gateway drops the line',
         marie: fr ? 'Déjà repartie avec la réponse du membership.' : 'Already gone with the membership response.',
         paul: fr ? 'Son prochain appel ne doit plus lire l’ancien contexte.' : 'His next call must not read the old context.',
         paulHere: true,
@@ -205,35 +204,35 @@ function story(action: Action, fr: boolean): Exchange[] {
     },
     {
       n: 8,
-      from: 'Escalia',
-      to: 'Escalia',
-      label: fr ? 'Jeter le contexte en cache' : 'Drop the cached context',
+      from: gateway,
+      to: gateway,
+      label: fr ? 'Retirer la ligne' : 'Drop the cache line',
       method: 'DROP',
-      url: 'escalia:tnt-marie:usr-paul',
-      request: { key: 'escalia:tnt-marie:usr-paul' },
+      url: 'escalia|tnt-marie|mbr-paul',
+      request: { productId: 'escalia', tenantId: tenant, membershipId: 'mbr-paul' },
       response: { status: 200, body: { cache: 'dropped' } },
       note: fr
-        ? 'Jusqu’ici, un succès en cache pouvait encore dire oui jusqu’à validUntil. Après cet événement, cette clé est vide.'
-        : 'Until now, a cache hit could still say yes until validUntil. After this event, that key is empty.',
+        ? 'La clé est le produit, le tenant et le membershipId. Après cet événement, cette ligne est vide. La copie du backend expire à validUntil et sera remplacée au prochain appel.'
+        : 'The key is the product, the tenant, and the membershipId. After this event that line is empty. The backend copy expires at validUntil and is replaced on the next call.',
       cast: {
-        chapter: fr ? '4 · Escalia jette le cache' : '4 · Escalia drops the cache',
-        marie: fr ? 'Son propre cache n’est pas cette clé.' : 'Her own cache is not this key.',
-        paul: fr ? 'Clé jetée : escalia, tnt-marie, usr-paul.' : 'Key dropped: escalia, tnt-marie, usr-paul.',
+        chapter: fr ? '4 · La passerelle jette la ligne' : '4 · The gateway drops the line',
+        marie: fr ? 'Sa propre ligne n’est pas cette clé.' : 'Her own line is not this key.',
+        paul: fr ? 'Ligne jetée : escalia, tnt-marie, mbr-paul.' : 'Line dropped: escalia, tnt-marie, mbr-paul.',
         paulHere: true,
       },
     },
     {
       n: 9,
-      from: 'Escalia',
-      to: gateway,
-      label: fr ? 'Relire le contexte' : 'Read the context again',
+      from: gateway,
+      to: 'IAM',
+      label: fr ? 'Recharger le contexte' : 'Reload the context',
       method: 'GET',
-      url: `${host}/access/context/me/${tenant}`,
+      url: `http://localhost:8081/api/v1/access/context/me/${tenant}`,
       request: { authorization: 'Bearer <human access token of Paul>' },
       response: spec.access,
       note: fr
-        ? 'Escalia rappelle l’accès effectif avec le bearer humain de Paul. Rien sur cette page n’appelle la passerelle : les corps sont des exemples.'
-        : 'Escalia calls effective access again with Paul’s human bearer. Nothing on this page calls the gateway: the bodies are examples.',
+        ? 'Au prochain appel humain sur /api, la passerelle recharge IAM avec le bearer humain de Paul. Le corps est un exemple : cette page n’appelle pas la passerelle.'
+        : 'On the next human /api call, the gateway reloads IAM with Paul’s human bearer. The body is an example: this page does not call the gateway.',
       cast: {
         chapter: fr ? '5 · Le contexte repart' : '5 · The context is read again',
         marie: fr ? 'Elle n’est pas l’appelante de cette lecture.' : 'She is not the caller of this read.',
@@ -244,11 +243,14 @@ function story(action: Action, fr: boolean): Exchange[] {
     {
       n: 10,
       from: gateway,
-      to: 'IAM',
-      label: fr ? 'Réécrire /access' : 'Rewrite /access',
+      to: 'Escalia',
+      label: fr ? 'Joindre le contexte' : 'Attach the context',
       method: 'GET',
-      url: `http://localhost:8081/api/v1/access/context/me/${tenant}`,
-      request: { authorization: 'Bearer <human access token of Paul>' },
+      url: 'http://localhost:8092/api/v1/tenants/tnt-marie/leases',
+      request: {
+        authorization: 'Bearer <internal JWT>',
+        'X-Tisseria-Access-Context': spec.access.body,
+      },
       response: spec.access,
       note: spec.accessNote,
       cast: {
@@ -313,8 +315,8 @@ function actionSpec(action: Action, fr: boolean) {
         : 'Only a suspended place becomes active again. Activation invalidates the cache too: the old refusal must not stay.',
       paulAfter: fr ? 'De nouveau actif, rôle VIEWER.' : 'Active again, role VIEWER.',
       accessNote: fr
-        ? 'Le nouveau contexte vient de ce GET. Kafka n’a pas transporté les permissions.'
-        : 'The new context comes from this GET. Kafka did not carry the permissions.',
+        ? 'Le nouveau contexte vient du rechargement IAM. Kafka n’a pas transporté les permissions. La bibliothèque remplace sa copie.'
+        : 'The new context comes from the IAM reload. Kafka did not carry the permissions. The library replaces its copy.',
     };
   }
   return {
@@ -330,8 +332,8 @@ function actionSpec(action: Action, fr: boolean) {
       : 'The requested role must already exist for the product. An unknown role answers 409 UNKNOWN_ROLE and writes no invalidation. Removing the last active owner is refused.',
     paulAfter: fr ? 'Toujours actif, maintenant VIEWER.' : 'Still active, now VIEWER.',
     accessNote: fr
-      ? 'Escalia jette l’ancien contexte, puis lit celui-ci. Le message Kafka ne contenait pas VIEWER.'
-      : 'Escalia drops the old context, then reads this one. The Kafka message did not contain VIEWER.',
+      ? 'La passerelle jette l’ancienne ligne, puis joint celle-ci. Le message Kafka ne contenait pas VIEWER.'
+      : 'The gateway drops the old line, then attaches this one. The Kafka message did not contain VIEWER.',
   };
 }
 
@@ -378,8 +380,8 @@ export function InvalidationPlayground() {
         key={`${locale ?? 'en'}-${action}`}
         summary={
           fr
-            ? 'Marie change la place de Paul. IAM écrit le membership et l’outbox ensemble. tisseria-job envoie le payload, puis pose publishedAt. Escalia jette le cache et relit le contexte.'
-            : 'Marie changes Paul’s place. IAM writes the membership and the outbox together. tisseria-job sends the payload, then sets publishedAt. Escalia drops the cache and reads the context again.'
+            ? 'Marie change la place de Paul. IAM écrit le membership et l’outbox ensemble. tisseria-job envoie le payload, puis pose publishedAt. La passerelle retire la ligne et la recharge au prochain appel.'
+            : 'Marie changes Paul’s place. IAM writes the membership and the outbox together. tisseria-job sends the payload, then sets publishedAt. The gateway drops the line and reloads it on the next call.'
         }
         actors={fr ? ['Marie', 'Passerelle', 'IAM', 'Mongo', 'Job', 'Kafka', 'Escalia'] : ['Marie', 'Gateway', 'IAM', 'Mongo', 'Job', 'Kafka', 'Escalia']}
         steps={story(action, fr)}

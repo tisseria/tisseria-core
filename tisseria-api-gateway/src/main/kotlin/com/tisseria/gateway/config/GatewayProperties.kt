@@ -10,6 +10,7 @@ data class GatewayProperties(
   val hostRouting: HostRouting = HostRouting(),
   val machineAuth: MachineAuth = MachineAuth(),
   val revocation: Revocation = Revocation(),
+  val accessContext: AccessContext = AccessContext(),
   val bootstrapClients: List<BootstrapClient> = emptyList(),
 ) {
   data class Services(
@@ -46,6 +47,17 @@ data class GatewayProperties(
   data class Revocation(
     val enabled: Boolean = true,
     val failClosed: Boolean = true,
+  )
+
+  data class AccessContext(
+    val invalidation: Invalidation = Invalidation(),
+  )
+
+  data class Invalidation(
+    val enabled: Boolean = false,
+    val bootstrapServers: String = "",
+    val topic: String = "tisseria.local.iam.escalia.events",
+    val groupId: String = "tisseria-gateway-access-context",
   )
 
   data class BootstrapClient(

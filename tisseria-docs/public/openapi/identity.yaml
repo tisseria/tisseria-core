@@ -6,6 +6,7 @@ info:
     Public identity surface on the Tisseria gateway.
     Call the product host. On POST /auth/*, the gateway sets productCode from the host
     and overwrites any value sent by the client.
+    POST /signup is answered by the gateway. The product backend is not on that path.
     Internal IAM routes are not part of this document.
   license:
     name: Proprietary
@@ -18,6 +19,74 @@ tags:
   - name: Authentication
   - name: MachineAuthentication
 paths:
+  /signup:
+    post:
+      tags: [Authentication]
+      operationId: postSignup
+      summary: Open an account on the product selected by the host
+      description: |
+        Public call. No bearer. The gateway reads the product from the host.
+        It obtains the machine token, calls provisioning, then signs the human in.
+        The machine token stays on the gateway and is not in the response.
+        The password is required and is not logged.
+        AUTHENTICATED includes the human access token and the access context.
+        CHALLENGE_REQUIRED returns the challenge and the new account ids, without a context.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+            example:
+              username: marie@escalia.example
+              email: marie@escalia.example
+              password: change-me
+              consumerReference: signup-marie
+      responses:
+        '200':
+          description: Account opened. Authenticated, or a challenge is required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignupResponse'
+              examples:
+                authenticated:
+                  summary: Authenticated
+                  value:
+                    status: AUTHENTICATED
+                    accessToken: example-access-token
+                    tokenType: Bearer
+                    expiresIn: 3600
+                    tenantId: tnt-marie
+                    membershipId: mbr-marie
+                    role: OWNER
+                    origin: ACCOUNT_OPENING
+                    context:
+                      productId: escalia
+                      tenantId: tnt-marie
+                      membershipId: mbr-marie
+                      roles: [OWNER]
+                      effectivePermissions: [leases-read]
+                      restrictedPermissions: []
+                      validUntil: '2026-12-11T23:05:00Z'
+                challenge:
+                  summary: Challenge required
+                  value:
+                    status: CHALLENGE_REQUIRED
+                    tenantId: tnt-marie
+                    membershipId: mbr-marie
+                    role: OWNER
+                    origin: ACCOUNT_OPENING
+                    challenge:
+                      id: chal_email_marie
+                      type: EMAIL_OTP_REQUIRED
+        '400':
+          description: Username, email, password, or consumerReference is missing
+        '404':
+          description: Unknown host
+        '502':
+          description: Provisioning or access context could not be completed
   /auth/login:
     post:
       tags: [Authentication]
@@ -27,6 +96,12 @@ paths:
         Authenticates the human client of the product selected by the host.
         The client secret and the Cognito session stay on the server.
         A further step returns status=CHALLENGE_REQUIRED and an opaque challenge id.
+        When status is AUTHENTICATED and the header X-Tisseria-Tenant-Id is present,
+        the response also contains context for that tenant.
+        Without the header, the token is returned and context is omitted.
+        CHALLENGE_REQUIRED never includes context.
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
       security: []
       requestBody:
         required: true
@@ -52,6 +127,14 @@ paths:
                     accessToken: example-access-token
                     tokenType: Bearer
                     expiresIn: 3600
+                    context:
+                      productId: escalia
+                      tenantId: tenant-north
+                      membershipId: mbr-alice
+                      roles: [OWNER]
+                      effectivePermissions: [leases-read]
+                      restrictedPermissions: []
+                      validUntil: '2026-12-11T23:05:00Z'
                 challenge:
                   summary: Challenge required
                   value:
@@ -75,13 +158,15 @@ paths:
       description: |
         The body contains exactly one of newPassword, code, or method.
         The Cognito session is never returned or accepted.
-      security: []
+        An AUTHENTICATED result includes context when X-Tisseria-Tenant-Id is present.
       parameters:
         - name: challengeId
           in: path
           required: true
           schema:
             type: string
+        - $ref: '#/components/parameters/TenantId'
+      security: []
       requestBody:
         required: true
         content:
@@ -168,8 +253,9 @@ paths:
       summary: Revoke the authenticated Cognito session
       description: |
         Global sign-out for the username carried by the human access token.
-        The product clears its local access-context cache.
         The access token already issued stays acceptable until it expires.
+        This call does not publish AccessContextInvalidated.
+        The gateway keeps the access-context line until validUntil, or until an invalidation event drops it.
       security:
         - bearerAuth: []
       responses:
@@ -304,6 +390,8 @@ paths:
         Issues a Cognito access token for the machine client configured for the product.
         The client secret stays on the server. Do not send it.
         The gateway selects the product from the host.
+        A machine token presented on /api/** is refused with 403.
+        The gateway does not mint an internal JWT for it.
       security: []
       requestBody:
         required: false
@@ -373,6 +461,16 @@ paths:
         '401':
           description: Missing or invalid token
 components:
+  parameters:
+    TenantId:
+      name: X-Tisseria-Tenant-Id
+      in: header
+      required: false
+      schema:
+        type: string
+      description: |
+        Tenant whose access context is attached when status is AUTHENTICATED.
+        Omitted header: the token is returned without context.
   securitySchemes:
     bearerAuth:
       type: http
@@ -510,6 +608,79 @@ components:
           nullable: true
         challenge:
           $ref: '#/components/schemas/AuthChallenge'
+        context:
+          $ref: '#/components/schemas/AccessContext'
+          description: |
+            Present when status is AUTHENTICATED and X-Tisseria-Tenant-Id was sent.
+            Absent on CHALLENGE_REQUIRED.
+    SignupRequest:
+      type: object
+      required: [username, email, password, consumerReference]
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+          format: password
+        consumerReference:
+          type: string
+        membershipUsername:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phoneNumber:
+          type: string
+    SignupResponse:
+      allOf:
+        - $ref: '#/components/schemas/HumanLoginResponse'
+        - type: object
+          properties:
+            tenantId:
+              type: string
+            membershipId:
+              type: string
+            role:
+              type: string
+              example: OWNER
+            origin:
+              type: string
+              example: ACCOUNT_OPENING
+    AccessContext:
+      type: object
+      required: [productId, tenantId, membershipId, roles, effectivePermissions, restrictedPermissions, validUntil]
+      properties:
+        productId:
+          type: string
+          example: escalia
+        tenantId:
+          type: string
+        membershipId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        effectivePermissions:
+          type: array
+          items:
+            type: string
+        restrictedPermissions:
+          type: array
+          items:
+            type: object
+            required: [permission, reason]
+            properties:
+              permission:
+                type: string
+              reason:
+                type: string
+        validUntil:
+          type: string
+          format: date-time
     AuthChallenge:
       type: object
       required: [id, type]

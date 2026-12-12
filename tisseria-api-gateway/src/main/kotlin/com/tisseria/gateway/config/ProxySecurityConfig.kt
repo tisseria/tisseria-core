@@ -23,6 +23,7 @@ class ProxySecurityConfig {
                         "/access/**",
                         "/tenants/**",
                         "/provisioning",
+                        "/signup",
                         "/v1/**",
                         "/api/**",
                         "/dev/**",

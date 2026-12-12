@@ -4,6 +4,7 @@ import com.tisseria.gateway.config.GatewayProperties
 import com.tisseria.gateway.infra.host.TrustedHostProductResolver
 import com.tisseria.gateway.infra.iam.IamInternalClient
 import com.tisseria.gateway.infra.registry.CachedIdentityResolver
+import com.tisseria.gateway.infra.registry.CallerType
 import com.tisseria.gateway.infra.registry.ClientRegistryHolder
 import com.tisseria.iam.lib.jwt.InternalAccessTokenMintRequest
 import com.tisseria.iam.lib.jwt.TisseriaInternalJwtEncoder
@@ -25,7 +26,12 @@ class InternalAccessTokenExchangeService(
   private val properties: GatewayProperties,
 ) {
 
-  fun exchange(authorizationHeader: String?, hostHeader: String?, tenantHeader: String? = null): ExchangeOutcome {
+  fun exchange(
+    authorizationHeader: String?,
+    hostHeader: String?,
+    tenantHeader: String? = null,
+    requestPath: String? = null,
+  ): ExchangeOutcome {
     val internalJwtEncoder =
       internalJwtEncoderProvider.ifAvailable
         ?: return ExchangeOutcome.failure(503, "Internal JWT minting is not configured")
@@ -48,6 +54,9 @@ class InternalAccessTokenExchangeService(
     val registered = registry.byClientId[clientId]
     if (registered == null || registered.productId != hostProduct) {
       return ExchangeOutcome.failure(403, "Token does not match host product")
+    }
+    if (requestPath.orEmpty().startsWith("/api/") && registered.callerType == CallerType.M2M) {
+      return ExchangeOutcome.failure(403, "Machine tokens cannot access product APIs")
     }
     val subject = cognitoJwt.subject?.trim().orEmpty()
     if (subject.isEmpty()) {

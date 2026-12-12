@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.beans.factory.annotation.Autowired
 import java.security.KeyPairGenerator
+import java.util.concurrent.TimeUnit
 
 @SpringBootTest(
   webEnvironment = SpringBootTest.WebEnvironment.MOCK,
@@ -82,6 +83,10 @@ class GatewayProductIntegrationTest {
     registry.markRefreshFailed("IAM unavailable")
     assertThat(exchange.exchange(authorization, "api.tisseria.com"))
       .isInstanceOf(ExchangeOutcome.Success::class.java)
+
+    registry.replace(listOf(RegisteredClient("client-1", "tisseria", CallerType.M2M)))
+    assertThat(exchange.exchange(authorization, "api.tisseria.com", requestPath = "/api/ping"))
+      .isEqualTo(ExchangeOutcome.failure(403, "Machine tokens cannot access product APIs"))
   }
 
   @Autowired private lateinit var cognitoDecoder: JwtDecoder
@@ -155,12 +160,14 @@ class GatewayProductIntegrationTest {
 
   companion object {
     private val productServer = MockWebServer().apply { start() }
+    private val iamServer = MockWebServer().apply { start() }
     private val encoder = createEncoder()
 
     @JvmStatic
     @AfterAll
     fun stop() {
       productServer.shutdown()
+      iamServer.shutdown()
     }
 
     @JvmStatic
@@ -168,6 +175,9 @@ class GatewayProductIntegrationTest {
     fun properties(registry: DynamicPropertyRegistry) {
       registry.add("tisseria.gateway.services.products.tisseria") {
         productServer.url("/").toString().trimEnd('/')
+      }
+      registry.add("tisseria.gateway.services.iam") {
+        iamServer.url("/").toString().trimEnd('/')
       }
     }
 
@@ -187,6 +197,144 @@ class GatewayProductIntegrationTest {
       )
     }
   }
+
+  @Autowired private lateinit var accessContexts: com.tisseria.gateway.infra.access.AccessContextCache
+  @Autowired private lateinit var invalidation: com.tisseria.gateway.infra.access.AccessContextInvalidationHandler
+
+  @Test
+  fun `signup returns the human token and context and reuses the machine token`() {
+    drainIam()
+    val human = testToken()
+    repeat(2) {
+      if (it == 0) {
+        iamServer.enqueue(json(200, """{"accessToken":"machine-token-secret","tokenType":"Bearer","expiresIn":3600}"""))
+      }
+      iamServer.enqueue(json(200, """{"tenantId":"tenant-north","membershipId":"mem-1","role":"OWNER","origin":"ACCOUNT_OPENING"}"""))
+      iamServer.enqueue(json(200, """{"status":"AUTHENTICATED","accessToken":"$human","tokenType":"Bearer","expiresIn":900}"""))
+      if (it == 0) {
+        iamServer.enqueue(json(200, contextJson("escalia")))
+      }
+    }
+
+    val before = iamServer.requestCount
+    val first = signup()
+    val second = signup()
+
+    assertThat(first).contains(""""accessToken":"$human"""")
+    assertThat(first).contains(""""tenantId":"tenant-north"""")
+    assertThat(first).contains("catalog-read")
+    assertThat(first).doesNotContain("machine-token-secret")
+    assertThat(first).doesNotContain("signup-secret")
+    assertThat(second).contains("catalog-read")
+
+    val paths = (0 until (iamServer.requestCount - before)).map { iamServer.takeRequest().path }
+    assertThat(paths).containsExactly(
+      "/api/v1/auth/m2m/token",
+      "/api/v1/provisioning",
+      "/api/v1/auth/login",
+      "/api/v1/access/context/me/tenant-north",
+      "/api/v1/provisioning",
+      "/api/v1/auth/login",
+    )
+  }
+
+  @Test
+  fun `login returns the access context for the tenant header`() {
+    drainIam()
+    val human = testToken()
+    iamServer.enqueue(json(200, """{"status":"AUTHENTICATED","accessToken":"$human","tokenType":"Bearer","expiresIn":900}"""))
+    iamServer.enqueue(json(200, contextJson("tisseria")))
+
+    val body =
+      mockMvc.perform(
+        post("/auth/login")
+          .header("Host", "api.tisseria.com")
+          .header("X-Tisseria-Tenant-Id", "tenant-north")
+          .contentType("application/json")
+          .content("""{"username":"marie@escalia.example","password":"login-secret"}"""),
+      ).andExpect(status().isOk).andReturn().response.contentAsString
+
+    assertThat(body).contains("catalog-read")
+    assertThat(body).doesNotContain("login-secret")
+    val login = iamServer.takeRequest()
+    assertThat(login.path).isEqualTo("/api/v1/auth/login")
+    assertThat(login.body.readUtf8()).contains(""""productCode":"tisseria"""")
+    assertThat(iamServer.takeRequest().path).isEqualTo("/api/v1/access/context/me/tenant-north")
+  }
+
+  @Test
+  fun `provisioning keeps the machine bearer`() {
+    drainIam()
+    iamServer.enqueue(json(200, """{"tenantId":"tenant-north"}"""))
+
+    mockMvc.perform(
+      post("/provisioning")
+        .header("Host", "escalia.api.tisseria.com")
+        .header("Authorization", "Bearer machine-secret")
+        .contentType("application/json")
+        .content("""{"username":"marie@escalia.example","email":"marie@escalia.example","password":"x","consumerReference":"ref"}"""),
+    ).andExpect(status().isOk)
+
+    val forwarded = iamServer.takeRequest()
+    assertThat(forwarded.path).isEqualTo("/api/v1/provisioning")
+    assertThat(forwarded.getHeader("Authorization")).isEqualTo("Bearer machine-secret")
+  }
+
+  @Test
+  fun `api call carries the cached context and an invalidation drops it`() {
+    drainIam()
+    accessContexts.clear()
+    iamServer.enqueue(json(200, contextJson("tisseria")))
+    productServer.enqueue(json(200, """{"ok":true}"""))
+    productServer.enqueue(json(200, """{"ok":true}"""))
+
+    val token = testToken()
+    val first = apiPing(token)
+    assertThat(first.getHeader(com.tisseria.gateway.infra.access.AccessContextLoader.HEADER)).contains("catalog-read")
+    assertThat(iamServer.takeRequest().path).isEqualTo("/api/v1/access/context/me/tenant-north")
+
+    invalidation.onMessage(
+      """{"eventType":"AccessContextInvalidated","invalidationId":"inv-1","productId":"tisseria","tenantId":"tenant-north","membershipId":"mem-1","occurredAt":"2026-12-11T00:00:00Z","reason":"ROLE_DEFINITION_CHANGED","contractVersion":1}""",
+    )
+    assertThat(accessContexts.find("tisseria", "tenant-north", "subject-1")).isNull()
+
+    iamServer.enqueue(json(200, contextJson("tisseria")))
+    val second = apiPing(token)
+    assertThat(second.getHeader(com.tisseria.gateway.infra.access.AccessContextLoader.HEADER)).contains("catalog-read")
+    assertThat(iamServer.takeRequest().path).isEqualTo("/api/v1/access/context/me/tenant-north")
+  }
+
+  private fun drainIam() {
+    while (iamServer.takeRequest(1, TimeUnit.MILLISECONDS) != null) {
+      // Drop responses left by another test.
+    }
+  }
+
+  private fun signup(): String =
+    mockMvc.perform(
+      post("/signup")
+        .header("Host", "escalia.api.tisseria.com")
+        .contentType("application/json")
+        .content(
+          """{"username":"marie@escalia.example","email":"marie@escalia.example","password":"signup-secret","consumerReference":"signup-marie"}""",
+        ),
+    ).andExpect(status().isOk).andReturn().response.contentAsString
+
+  private fun apiPing(token: String) =
+    mockMvc.perform(
+      post("/api/ping")
+        .header("Host", "api.tisseria.com")
+        .header("Authorization", "Bearer $token")
+        .header("X-Tisseria-Tenant-Id", "tenant-north")
+        .contentType("application/json")
+        .content("{}"),
+    ).andExpect(status().isOk).andReturn().let { productServer.takeRequest() }
+
+  private fun contextJson(productId: String) =
+    """{"productId":"$productId","tenantId":"tenant-north","membershipId":"mem-1","roles":["OWNER"],"effectivePermissions":["catalog-read"],"restrictedPermissions":[],"validUntil":"2099-01-01T00:00:00Z"}"""
+
+  private fun json(status: Int, body: String) =
+    MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
 
   @TestConfiguration
   class JwtTestConfiguration {

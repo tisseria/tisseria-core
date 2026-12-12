@@ -45,6 +45,12 @@ tisseria:
       - client-id: 2hppfq6s3otnsknahm74e0uric
         product-id: escalia
         caller-type: M2M
+    access-context:
+      invalidation:
+        enabled: true
+        bootstrap-servers: localhost:9092
+        topic: tisseria.local.iam.escalia.events
+        group-id: tisseria-gateway-access-context
     revocation:
       enabled: ${TISSERIA_GATEWAY_REVOCATION_ENABLED:true}
       fail-closed: ${TISSERIA_GATEWAY_REVOCATION_FAIL_CLOSED:false}

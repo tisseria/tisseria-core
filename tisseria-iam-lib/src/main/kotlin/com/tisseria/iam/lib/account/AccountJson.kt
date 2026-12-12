@@ -16,6 +16,14 @@ internal object AccountJson {
     return match.groupValues[1].toIntOrNull()
   }
 
+  fun stringArray(json: String, key: String): Set<String>? {
+    val match = Regex(""""${Regex.escape(key)}"\s*:\s*\[(.*?)]""", RegexOption.DOT_MATCHES_ALL).find(json)
+      ?: return null
+    return Regex(""""((?:\\.|[^"\\])*)"""").findAll(match.groupValues[1])
+      .map { unescape(it.groupValues[1]) }
+      .toSet()
+  }
+
   private fun escape(value: String): String =
     buildString(value.length) {
       value.forEach { char ->

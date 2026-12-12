@@ -1,13 +1,13 @@
 ---
 title: Access invalidation
-description: How a product drops a cached access context after a membership change.
+description: The gateway drops the context line after a membership change.
 ---
 
 <BackendTabs current="invalidation" />
 
 IAM writes `AccessContextInvalidated` when a membership is suspended, activated, removed, or when its roles change. It also writes one notice per active member when the definition of a role they still hold is replaced. That case is on [Roles](/docs/playground/roles). The membership keeps the same role code. The event says the cached access context is stale. It does not carry the new permissions or the new context.
 
-The membership row and the outbox row are committed together, in the collection `outbox`. IAM does not send the message. `tisseria-job` runs alone. Its scheduler reads rows of type `AccessContextInvalidated` for `escalia` whose `publishedAt` is empty, sends `payload` unchanged, and writes `publishedAt` as a date after the broker acknowledges. The next pass skips that row. If the broker does not acknowledge, `publishedAt` stays empty and the row is sent again. A pass still running skips the next cron tick. The product does not call the outbox back. Kafka keeps the message until the product commits its offset. A repeated `invalidationId` is the same notice. A published row is removed after seven days. A row without a date stays.
+The membership row and the outbox row are committed together, in the collection `outbox`. IAM does not send the message. `tisseria-job` runs alone. Its scheduler reads rows of type `AccessContextInvalidated` for `escalia` whose `publishedAt` is empty, sends `payload` unchanged, and writes `publishedAt` as a date after the broker acknowledges. The next pass skips that row. If the broker does not acknowledge, `publishedAt` stays empty and the row is sent again. A pass still running skips the next cron tick. The gateway does not call the outbox back. Kafka keeps the message until its consumer commits the offset. A repeated `invalidationId` is the same notice. A published row is removed after seven days. A row without a date stays.
 
 The local job names the topic `tisseria.local.iam.escalia.events`. The scheduler is its own service, [Job](/docs/job).
 
@@ -17,13 +17,13 @@ The local job names the topic `tisseria.local.iam.escalia.events`. The scheduler
   "invalidationId": "inv-example",
   "productId": "escalia",
   "tenantId": "tenant-north",
-  "userId": "user-paul",
+  "membershipId": "mbr-paul",
   "occurredAt": "2026-12-04T15:00:00Z",
   "reason": "MEMBERSHIP_SUSPENDED",
   "contractVersion": 1
 }
 ```
 
-`reason` is one of `MEMBERSHIP_SUSPENDED`, `MEMBERSHIP_ACTIVATED`, `MEMBERSHIP_REMOVED`, `MEMBERSHIP_ROLES_CHANGED`, `ROLE_DEFINITION_CHANGED`. `userId` is the person whose context changed.
+`reason` is one of `MEMBERSHIP_SUSPENDED`, `MEMBERSHIP_ACTIVATED`, `MEMBERSHIP_REMOVED`, `MEMBERSHIP_ROLES_CHANGED`, `ROLE_DEFINITION_CHANGED`. `membershipId` is the place whose context changed.
 
-On receipt, drop the cached access context for that product, tenant, and user. Then call `GET /access/context/me/{tenantId}` with the human bearer. The simulation is on [Invalidation](/docs/playground/invalidation). Nothing on this page calls the gateway, IAM, or the broker.
+Only the gateway consumes this event. It drops its cache line for that product, tenant, and membership. The next human call on `/api/**` reloads the context from IAM and attaches it to the request in `X-Tisseria-Access-Context`. The `tisseria-iam-lib` copy expires at `validUntil` and is replaced by that newer line. No product consumes Kafka, and no product calls `GET /access/context/me/{tenantId}` on every request. The simulation is on [Invalidation](/docs/playground/invalidation). Nothing on this page calls the gateway, IAM, or the broker.

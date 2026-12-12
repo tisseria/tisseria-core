@@ -117,24 +117,24 @@ Revocation is enforced on the gateway before the internal JWT is minted. The pro
 
 ## Open an account
 
-When `tisseria.security.account.gateway-base-url` is set, the library registers `IamAccountClient`. Escalia calls `openAccount` once. The library calls `POST /auth/m2m/token` on that host, keeps `accessToken` until it expires, then calls `POST /provisioning` with `Authorization: Bearer`. The next account reuses the token. The machine secret stays in IAM. The library does not call Cognito and does not log the password or the token.
+The BFF calls `POST /signup` on the product host, with no bearer. The product comes from the host: `escalia.api.tisseria.com` opens an `escalia` account. The gateway finishes the call. It asks for the machine token, calls provisioning, signs the human in, then loads the access context. The machine token stays in the gateway. The product backend is not on this path and does not ask for a machine token.
 
-```yaml
-tisseria:
-  security:
-    account:
-      gateway-base-url: http://escalia.api.tisseria.com:8888
+```bash
+curl -s -X POST http://escalia.api.tisseria.com:8888/signup \
+  -H 'content-type: application/json' \
+  -d '{"username":"marie@escalia.example","email":"marie@escalia.example","password":"…","consumerReference":"signup-marie"}'
 ```
+
+`AUTHENTICATED` returns the human token, `tenantId`, `membershipId`, `role`, `origin`, and `context`. `CHALLENGE_REQUIRED` returns the challenge and the account ids, without a context. The password is required on the wire. It is not logged and it is not shown in the playground. The journey is on [Registration](/docs/playground/registration).
+
+## Effective permissions
+
+The internal JWT identifies the caller. It does not carry permissions. On `/api/**`, the gateway attaches the cached context in the header `X-Tisseria-Access-Context`. `RequireAllEffectivePermissions` reads the in-memory copy in `tisseria-iam-lib`. That copy expires at `validUntil`. A newer attached line replaces it. The product does not call `GET /access/context/me/{tenantId}` on every request.
 
 ```kotlin
-val opened = accounts.openAccount(
-    OpenAccount(
-        username = "marie@escalia.example",
-        email = "marie@escalia.example",
-        password = password,
-        consumerReference = "signup-marie",
-    ),
-)
+@GetMapping("/api/v1/tenants/{tenantId}/leases")
+@RequireAllEffectivePermissions("leases-read")
+fun list(@PathVariable tenantId: String): Map<String, String>
 ```
 
-`opened.tenantId` is the customer IAM minted. The password is required on the wire and is not shown in the playground.
+IAM keeps its own checker, which recomputes. The library checker is registered only when no other checker exists.

@@ -2,6 +2,8 @@ package com.tisseria.iam.lib.autoconfigure
 
 import com.tisseria.iam.lib.account.GatewayIamAccountClient
 import com.tisseria.iam.lib.account.IamAccountClient
+import com.tisseria.iam.lib.authz.AttachedAccessContextCache
+import com.tisseria.iam.lib.authz.AttachedAccessContextChecker
 import com.tisseria.iam.lib.authz.EffectivePermissionChecker
 import com.tisseria.iam.lib.authz.EffectivePermissionsAspect
 import com.tisseria.iam.lib.config.TisseriaSecurityProperties
@@ -29,6 +31,11 @@ class TisseriaSecurityAutoConfiguration {
   @ConditionalOnMissingBean(IamAccountClient::class)
   fun iamAccountClient(properties: TisseriaSecurityProperties): IamAccountClient =
     GatewayIamAccountClient(properties.account.gatewayBaseUrl)
+
+  @Bean
+  @ConditionalOnMissingBean(EffectivePermissionChecker::class)
+  fun attachedAccessContextChecker(): AttachedAccessContextChecker =
+    AttachedAccessContextChecker(AttachedAccessContextCache())
 
   @Bean
   fun effectivePermissionsAspect(

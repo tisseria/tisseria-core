@@ -49,6 +49,10 @@
             <artifactId>caffeine</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.tisseria</groupId>
             <artifactId>tisseria-iam-lib</artifactId>
         </dependency>
