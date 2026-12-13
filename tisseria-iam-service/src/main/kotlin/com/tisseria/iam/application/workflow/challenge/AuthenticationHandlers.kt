@@ -12,6 +12,7 @@ import com.tisseria.iam.domain.model.ChallengeResponse
 import com.tisseria.iam.domain.model.ChallengeSession
 import com.tisseria.iam.domain.model.ChallengeType
 import com.tisseria.iam.domain.model.HumanLoginClientConfig
+import com.tisseria.iam.domain.model.HumanLoginTokens
 import com.tisseria.iam.domain.spi.IdentityProviderPort
 import com.tisseria.iam.domain.validator.AuthenticationRequestValidator
 import java.time.Clock
@@ -83,6 +84,24 @@ class VerificationCodeHandler(
       return AuthenticationStep.Failed(IamErrorCode.INVALID_CHALLENGE_RESPONSE)
     }
     AuthenticationRequestValidator.requireVerificationCode(response.code)
+    if (session.phase == ChallengePhase.LOCAL_EMAIL_VERIFICATION) {
+      val accessToken = session.pendingAccessToken?.trim().orEmpty()
+      if (accessToken.isEmpty()) {
+        return AuthenticationStep.Failed(IamErrorCode.CHALLENGE_INVALID_OR_EXPIRED)
+      }
+      identities.confirmEmailAttribute(accessToken, response.code)
+      return AuthenticationStep.Authenticated(
+        tokens =
+          HumanLoginTokens(
+            accessToken = accessToken,
+            tokenType = "Bearer",
+            expiresInSeconds = session.pendingExpiresInSeconds ?: 0,
+            refreshToken = session.pendingRefreshToken,
+          ),
+        username = session.username,
+        productCode = session.productCode,
+      )
+    }
     return withUsername(interpreter.interpret(identities.respond(client, session, response), client, session.username), session)
   }
 }

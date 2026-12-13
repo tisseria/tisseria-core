@@ -257,6 +257,10 @@ class AwsCognitoHumanPasswordAuthAdapter(
     createUser(client, username, password, email)
   }
 
+  override fun deleteProvisionedUser(client: HumanLoginClientConfig, username: String) {
+    deleteUserQuietly(client, username)
+  }
+
   override fun resolveHumanSubject(client: HumanLoginClientConfig, loginUsername: String): String? =
     try {
       cognito.adminGetUser { request ->
@@ -282,6 +286,22 @@ class AwsCognitoHumanPasswordAuthAdapter(
     } catch (ex: CognitoIdentityProviderException) {
       throw reject(CognitoOperation.PROVISION, ex)
     }
+
+  override fun sendEmailAttributeCode(accessToken: String) {
+    call(CognitoOperation.EMAIL) {
+      cognito.getUserAttributeVerificationCode { request ->
+        request.accessToken(accessToken).attributeName("email")
+      }
+    }
+  }
+
+  override fun confirmEmailAttribute(accessToken: String, code: String) {
+    call(CognitoOperation.EMAIL) {
+      cognito.verifyUserAttribute { request ->
+        request.accessToken(accessToken).attributeName("email").code(code)
+      }
+    }
+  }
 
   private fun createUser(
     client: HumanLoginClientConfig,
@@ -466,6 +486,9 @@ class AwsCognitoHumanPasswordAuthAdapter(
       throw ex
     } catch (ex: CognitoIdentityProviderException) {
       throw reject(operation, ex)
+    } catch (ex: RuntimeException) {
+      log.error("cognito.call.failed operation={} mapped={}", operation, IamErrorCode.IDENTITY_PROVIDER_ERROR, ex)
+      throw AuthenticationFailures.exception(IamErrorCode.IDENTITY_PROVIDER_ERROR)
     }
 
   private fun reject(operation: CognitoOperation, ex: CognitoIdentityProviderException): IamException {

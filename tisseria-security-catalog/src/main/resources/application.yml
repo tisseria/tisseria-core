@@ -21,5 +21,5 @@ tisseria:
     product-id: ${TISSERIA_SECURITY_PRODUCT_ID:tisseria}
     jwt:
       mode: ${TISSERIA_SECURITY_JWT_MODE:tisseria-internal}
-      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:}
-      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI:}
+      issuer-uri: ${TISSERIA_JWT_ISSUER:}
+      jwk-set-uri: ${TISSERIA_JWT_JWKS_URI:}

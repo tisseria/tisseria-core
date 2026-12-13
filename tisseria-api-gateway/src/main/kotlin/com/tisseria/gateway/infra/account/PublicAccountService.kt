@@ -33,7 +33,7 @@ class PublicAccountService(
       try {
         machineTokens.token(productId)
       } catch (ex: IamCallException) {
-        return AccountOutcome(ex.status, ex.responseBody)
+        return UnexpectedClientError.outcome(ex.status, ex.responseBody)
       }
     val provision =
       iam.post(
@@ -42,7 +42,7 @@ class PublicAccountService(
         bearer = machine,
       )
     if (provision.status !in 200..299) {
-      return AccountOutcome(provision.status, provision.body)
+      return UnexpectedClientError.outcome(provision.status, provision.body)
     }
     val opened = objectNode(provision.body.toByteArray()) ?: return AccountOutcome(502, """{"code":"INVALID_PROVISIONING"}""")
     val login =
@@ -59,7 +59,7 @@ class PublicAccountService(
         bearer = null,
       )
     if (login.status !in 200..299) {
-      return AccountOutcome(login.status, login.body)
+      return UnexpectedClientError.outcome(login.status, login.body)
     }
     val response = objectNode(login.body.toByteArray()) ?: return AccountOutcome(502, """{"code":"INVALID_LOGIN"}""")
     copyAccount(opened, response)
@@ -81,7 +81,7 @@ class PublicAccountService(
     request.put("productCode", productId)
     val login = iam.post(iamPath, objectMapper.writeValueAsString(request), bearer = null)
     if (login.status !in 200..299) {
-      return AccountOutcome(login.status, login.body)
+      return UnexpectedClientError.outcome(login.status, login.body)
     }
     val response = objectNode(login.body.toByteArray()) ?: return AccountOutcome(login.status, login.body)
     val tenant = tenantId?.trim().orEmpty()

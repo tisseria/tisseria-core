@@ -23,6 +23,7 @@ class InternalAccessTokenExchangeFilter(
   override fun shouldNotFilter(request: HttpServletRequest): Boolean {
     val path = request.requestURI.orEmpty()
     return path.startsWith("/auth/") ||
+      path.startsWith("/access/") ||
       path == "/provisioning" ||
       path == "/signup" ||
       path.startsWith("/actuator/") ||

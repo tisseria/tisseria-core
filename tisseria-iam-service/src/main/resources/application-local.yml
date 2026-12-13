@@ -37,8 +37,8 @@ tisseria:
     product-id: tisseria
     jwt:
       mode: tisseria-internal
-      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
-      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
+      issuer-uri: ${TISSERIA_JWT_ISSUER:https://identity.tisseria.local}
+      jwk-set-uri: ${TISSERIA_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
   iam:
     authentication:
       session:
@@ -51,6 +51,7 @@ tisseria:
         force-password-change-on-compromise: true
         enabled-challenges:
           - PASSWORD_CHANGE_REQUIRED
+          - EMAIL_OTP_REQUIRED
           - TOTP_MFA_REQUIRED
           - MFA_SETUP_REQUIRED
           - MFA_SELECTION_REQUIRED

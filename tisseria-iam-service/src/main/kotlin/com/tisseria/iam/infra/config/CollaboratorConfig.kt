@@ -10,6 +10,7 @@ import com.tisseria.iam.domain.spi.IdentityProviderPort
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MembershipIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
 import java.time.Clock
@@ -30,6 +31,7 @@ class CollaboratorConfig {
     membershipIds: MembershipIdGeneratorSpi,
     invitations: CollaboratorInvitationPort,
     productGrants: ProductGrantApi,
+    unitOfWork: MembershipUnitOfWorkSpi,
     clock: Clock,
   ): CollaboratorApi =
     CollaboratorService(
@@ -43,6 +45,7 @@ class CollaboratorConfig {
       membershipIds,
       invitations,
       productGrants,
+      unitOfWork,
       clock,
     )
 }

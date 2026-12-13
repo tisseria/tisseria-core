@@ -9,7 +9,7 @@ tisseria:
       jwk-set-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D/.well-known/jwks.json
       mint:
         enabled: ${TISSERIA_INTERNAL_JWT_MINT_ENABLED:true}
-        issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER:https://identity.tisseria.local}
+        issuer-uri: ${TISSERIA_JWT_ISSUER:https://identity.tisseria.local}
         # Priorité : PEM inline → base64 → fichier (défaut = sortie de docs/generate-local-jwt-keys.sh).
         signing-private-key-pem: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY:}
         signing-private-key-base64: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_BASE64:}

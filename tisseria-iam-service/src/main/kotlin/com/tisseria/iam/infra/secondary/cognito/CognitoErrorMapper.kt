@@ -3,6 +3,7 @@ package com.tisseria.iam.infra.secondary.cognito
 import com.tisseria.iam.domain.exception.AuthenticationFailures
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AliasExistsException
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CodeMismatchException
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CognitoIdentityProviderException
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ExpiredCodeException
@@ -14,6 +15,7 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.NotAuthoriz
 import software.amazon.awssdk.services.cognitoidentityprovider.model.PasswordResetRequiredException
 import software.amazon.awssdk.services.cognitoidentityprovider.model.TooManyRequestsException
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotConfirmedException
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UsernameExistsException
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotFoundException
 
 enum class CognitoOperation {
@@ -22,6 +24,7 @@ enum class CognitoOperation {
   FORGOT,
   CONFIRM,
   MFA,
+  EMAIL,
   REVOKE,
   PROVISION,
   REFRESH,
@@ -31,6 +34,9 @@ object CognitoErrorMapper {
   fun toIamException(ex: CognitoIdentityProviderException, operation: CognitoOperation): IamException {
     if (ex is InvalidParameterException && ex.message?.contains("Auth flow not enabled", ignoreCase = true) == true) {
       return AuthenticationFailures.exception(IamErrorCode.AUTH_FLOW_NOT_ENABLED)
+    }
+    if (operation == CognitoOperation.PROVISION && (ex is UsernameExistsException || ex is AliasExistsException)) {
+      return IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Username or email is already registered")
     }
     val code =
       when (ex) {

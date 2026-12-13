@@ -263,6 +263,37 @@ class GatewayProductIntegrationTest {
   }
 
   @Test
+  fun `login hides spring 500 payload from the client`() {
+    drainIam()
+    iamServer.enqueue(
+      json(
+        500,
+        """{"timestamp":"2026-12-13T01:20:55.698Z","status":500,"error":"Internal Server Error","path":"/api/v1/auth/login"}""",
+      ),
+    )
+
+    val body =
+      mockMvc
+        .perform(
+          post("/auth/login")
+            .header("Host", "api.tisseria.com")
+            .contentType("application/json")
+            .content("""{"username":"marie@escalia.example","password":"login-secret"}"""),
+        )
+        .andExpect(status().isInternalServerError)
+        .andReturn()
+        .response
+        .contentAsString
+
+    assertThat(body).contains("UNEXPECTED_ERROR")
+    assertThat(body).contains("ERR-001")
+    assertThat(body).doesNotContain("timestamp")
+    assertThat(body).doesNotContain("Internal Server Error")
+    assertThat(body).doesNotContain("/api/v1/auth/login")
+    assertThat(body).doesNotContain("login-secret")
+  }
+
+  @Test
   fun `provisioning keeps the machine bearer`() {
     drainIam()
     iamServer.enqueue(json(200, """{"tenantId":"tenant-north"}"""))

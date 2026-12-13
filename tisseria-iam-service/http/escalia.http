@@ -1,0 +1,20 @@
+### Escalia — leases-read
+# Hôte : http-client.env.json → escalia.api.tisseria.com. L'appel tient lieu du BFF.
+# {{access_token}} et {{tenant_id}} viennent de signup.http ou de auth.http.
+# La passerelle échange le jeton humain, joint X-Tisseria-Access-Context,
+# puis route vers escalia-test (8092). make escalia doit tourner.
+# La ligne de cache vient du signup ou du login avec X-Tisseria-Tenant-Id.
+# Si elle manque, la passerelle la charge auprès d'IAM pendant cet appel.
+# Escalia copie l'en-tête en mémoire locale et exige leases-read.
+GET {{host}}/api/v1/tenants/{{tenant_id}}/leases
+Accept: application/json
+Authorization: Bearer {{access_token}}
+X-Tisseria-Tenant-Id: {{tenant_id}}
+
+### Escalia — permission absente
+# leases-export n'est pas dans le catalogue. Le contexte joint ne la contient pas.
+# Réponse attendue : 403. Redémarrer escalia-test après l'ajout de la route.
+GET {{host}}/api/v1/tenants/{{tenant_id}}/leases/export
+Accept: application/json
+Authorization: Bearer {{access_token}}
+X-Tisseria-Tenant-Id: {{tenant_id}}

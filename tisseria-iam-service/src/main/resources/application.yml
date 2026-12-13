@@ -12,6 +12,11 @@ spring:
 
 server:
   port: 8081
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    include-exception: false
 
 management:
   endpoints:
@@ -37,6 +42,7 @@ tisseria:
         force-password-change-on-compromise: true
         enabled-challenges:
           - PASSWORD_CHANGE_REQUIRED
+          - EMAIL_OTP_REQUIRED
           - TOTP_MFA_REQUIRED
           - MFA_SETUP_REQUIRED
           - MFA_SELECTION_REQUIRED

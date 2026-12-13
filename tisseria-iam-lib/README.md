@@ -10,8 +10,8 @@ tisseria:
     product-id: tisseria
     jwt:
       mode: tisseria-internal
-      issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
-      jwk-set-uri: ${TISSERIA_INTERNAL_JWT_JWKS_URI}
+      issuer-uri: ${TISSERIA_JWT_ISSUER}
+      jwk-set-uri: ${TISSERIA_JWT_JWKS_URI}
       audience: ""
       allowed-client-ids: []
 ```
@@ -41,7 +41,7 @@ tisseria:
       jwk-set-uri: https://cognito-idp.../.well-known/jwks.json
       mint:
         enabled: true
-        issuer-uri: ${TISSERIA_INTERNAL_JWT_ISSUER}
+        issuer-uri: ${TISSERIA_JWT_ISSUER}
         signing-private-key-location: ${TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION:file:.local-secrets/tisseria-internal-jwt-private.pem}
         # optionnel (Vault / CI) : signing-private-key-pem
 ```

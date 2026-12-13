@@ -65,6 +65,7 @@ class HumanPasswordLoginUnitTester : HumanPasswordLoginTester {
       enabledChallenges =
         setOf(
           ChallengeType.PASSWORD_CHANGE_REQUIRED,
+          ChallengeType.EMAIL_OTP_REQUIRED,
           ChallengeType.TOTP_MFA_REQUIRED,
           ChallengeType.MFA_SETUP_REQUIRED,
           ChallengeType.MFA_SELECTION_REQUIRED,
@@ -258,6 +259,7 @@ class HumanPasswordLoginUnitTester : HumanPasswordLoginTester {
     assertFalse(challengeError.message.contains("provider-secret"))
     assertEquals(ChallengeType.TOTP_MFA_REQUIRED, CognitoChallengeMapper.toType("SOFTWARE_TOKEN_MFA"))
     assertNull(CognitoChallengeMapper.toType("CUSTOM_CHALLENGE"))
+    com.tisseria.iam.testutil.UnexpectedErrorContract.assertDoesNotLeak()
   }
 
   override fun failNextLogin(code: IamErrorCode) {

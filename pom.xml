@@ -50,4 +50,18 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <profiles>
+        <profile>
+            <id>escalia-test</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/escalia-test/pom.xml</exists>
+                </file>
+            </activation>
+            <modules>
+                <module>escalia-test</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>

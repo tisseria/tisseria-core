@@ -6,6 +6,7 @@ enum class ChallengePhase {
   PROVIDER,
   MFA_SETUP_VERIFY,
   LOCAL_PASSWORD_CHANGE,
+  LOCAL_EMAIL_VERIFICATION,
 }
 
 data class ChallengeSession(
@@ -21,4 +22,7 @@ data class ChallengeSession(
   val phase: ChallengePhase,
   val reason: String?,
   val parameters: ChallengeParameters,
+  val pendingAccessToken: String? = null,
+  val pendingRefreshToken: String? = null,
+  val pendingExpiresInSeconds: Int? = null,
 )

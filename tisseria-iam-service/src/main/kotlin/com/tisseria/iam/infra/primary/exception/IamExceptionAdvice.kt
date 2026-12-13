@@ -14,6 +14,10 @@ class IamExceptionAdvice {
 
     @ExceptionHandler(IamException::class)
     fun handle(ex: IamException): ResponseEntity<Map<String, Any>> {
+        if (ex.code == IamErrorCode.UNEXPECTED_ERROR) {
+            log.error("iam.request.failed code={} status=500", ex.code, ex)
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(unexpectedBody())
+        }
         val status = statusFor(ex.code)
         if (status.is5xxServerError) {
             log.error("iam.request.failed code={} status={}", ex.code, status.value(), ex)
@@ -43,6 +47,12 @@ class IamExceptionAdvice {
         )
     }
 
+    @ExceptionHandler(Exception::class)
+    fun handleUnexpected(ex: Exception): ResponseEntity<Map<String, Any>> {
+        log.error("iam.request.failed code={} status=500", IamErrorCode.UNEXPECTED_ERROR, ex)
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(unexpectedBody())
+    }
+
     private fun statusFor(code: IamErrorCode): HttpStatus =
         when (code) {
             IamErrorCode.INVALID_CREDENTIALS, IamErrorCode.ACCESS_REVOKED -> HttpStatus.UNAUTHORIZED
@@ -67,6 +77,7 @@ class IamExceptionAdvice {
             IamErrorCode.ACCESS_CONTEXT_UNAVAILABLE,
             IamErrorCode.CATALOG_UNAVAILABLE,
             -> HttpStatus.SERVICE_UNAVAILABLE
+            IamErrorCode.UNEXPECTED_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR
             IamErrorCode.UNKNOWN_PRODUCT,
             IamErrorCode.AUTH_CHALLENGE_REQUIRED,
             IamErrorCode.AUTH_FLOW_NOT_ENABLED,
@@ -100,6 +111,14 @@ class IamExceptionAdvice {
         }
 
     companion object {
+        const val ERROR_REF = "ERR-001"
         private val log = LoggerFactory.getLogger(IamExceptionAdvice::class.java)
+
+        fun unexpectedBody(): Map<String, Any> =
+            mapOf(
+                "code" to IamErrorCode.UNEXPECTED_ERROR.name,
+                "message" to "An unexpected error occurred",
+                "errorRef" to ERROR_REF,
+            )
     }
 }

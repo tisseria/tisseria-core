@@ -156,6 +156,9 @@ class RedisChallengeSessionStore(
     val reason: String?,
     val destination: String?,
     val secretCode: String?,
+    val pendingAccessToken: String? = null,
+    val pendingRefreshToken: String? = null,
+    val pendingExpiresInSeconds: Int? = null,
   ) {
     fun toSession(): ChallengeSession =
       ChallengeSession(
@@ -171,6 +174,9 @@ class RedisChallengeSessionStore(
         phase = ChallengePhase.valueOf(phase),
         reason = reason,
         parameters = ChallengeParameters(destination = destination, secretCode = secretCode),
+        pendingAccessToken = pendingAccessToken,
+        pendingRefreshToken = pendingRefreshToken,
+        pendingExpiresInSeconds = pendingExpiresInSeconds,
       )
 
     companion object {
@@ -189,6 +195,9 @@ class RedisChallengeSessionStore(
           reason = session.reason,
           destination = session.parameters.destination,
           secretCode = session.parameters.secretCode,
+          pendingAccessToken = session.pendingAccessToken,
+          pendingRefreshToken = session.pendingRefreshToken,
+          pendingExpiresInSeconds = session.pendingExpiresInSeconds,
         )
     }
   }

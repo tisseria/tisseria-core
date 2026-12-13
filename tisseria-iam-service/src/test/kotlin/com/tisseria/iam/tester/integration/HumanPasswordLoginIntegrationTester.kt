@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import software.amazon.awssdk.services.cognitoidentityprovider.model.NotAuthorizedException
@@ -274,6 +275,22 @@ class HumanPasswordLoginIntegrationTester(
     assertEquals(IamErrorCode.INVALID_CREDENTIALS, loginError.code)
     assertFalse(loginError.message.contains("secret"))
     assertNull(CognitoChallengeMapper.toType("CUSTOM_CHALLENGE"))
+    com.tisseria.iam.testutil.UnexpectedErrorContract.assertDoesNotLeak()
+    identities.crashNextLogin = true
+    mockMvc
+      .perform(
+        post("/api/v1/auth/login")
+          .contentType(MediaType.APPLICATION_JSON)
+          .content("""{"username":"alice@tisseria.example","password":"secret","productCode":"tisseria"}"""),
+      )
+      .andExpect(status().isInternalServerError)
+      .andExpect(jsonPath("$.code").value(IamErrorCode.UNEXPECTED_ERROR.name))
+      .andExpect(jsonPath("$.errorRef").value("ERR-001"))
+      .andExpect(jsonPath("$.message").value("An unexpected error occurred"))
+      .andExpect(jsonPath("$.timestamp").doesNotExist())
+      .andExpect(jsonPath("$.path").doesNotExist())
+      .andExpect(jsonPath("$.error").doesNotExist())
+      .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("super-secret"))))
   }
 
   override fun failNextLogin(code: IamErrorCode) {

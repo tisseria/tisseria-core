@@ -1,46 +1,67 @@
-### Inscription Escalia — jeton machine
+### Ouvrir le compte de Marie
 # Playground : http://localhost:3000/fr/docs/playground/registration
-# Marie n'appelle pas IAM. La lib demande ce jeton, puis ouvre le compte.
-# Le secret du client machine reste dans IAM. Le produit vient de productCode.
-POST {{host}}/auth/m2m/token
-Content-Type: application/json
-Accept: application/json
-
-
-> {%
-client.global.set("machine_access_token", response.body.accessToken);
-%}
-
-### Ouvrir le compte de Marie — identité, client, membership OWNER
-# Pas de tenantId dans le corps : IAM le crée. Le mot de passe n'est pas renvoyé.
+# Hôte : http-client.env.json → escalia.api.tisseria.com, donc le produit est escalia.
+# Pas de bearer. La passerelle prend le jeton machine, provisionne, puis connecte.
+# Le jeton machine n'est pas dans la réponse. Le mot de passe n'est pas renvoyé.
+# AUTHENTICATED contient le jeton humain et le contexte.
+# CHALLENGE_REQUIRED contient les identifiants du compte, sans contexte.
 # Une même consumerReference renvoie les mêmes tenantId et membershipId.
-# Réponse : tenantId (TXXX-XXXX-XXX), membershipId (MXXX-XXXX-XXX), role OWNER, origin ACCOUNT_OPENING.
-POST {{host}}/api/v1/provisioning
+# Le pool Cognito prend l'e-mail comme username.
+POST {{host}}/signup
 Content-Type: application/json
 Accept: application/json
-Authorization: Bearer {{machine_access_token}}
 
 {
-  "username": "marie",
+  "username": "marie@gmail.com",
   "email": "marie@gmail.com",
   "password": "Abcd!23456",
   "consumerReference": "signup-marie"
 }
 
 > {%
+if (response.body.accessToken) {
+  client.global.set("access_token", response.body.accessToken);
+}
 client.global.set("tenant_id", response.body.tenantId);
 client.global.set("membership_id", response.body.membershipId);
+if (response.body.challenge) {
+  client.global.set("challenge_id", response.body.challenge.id);
+}
 %}
 
-### Même référence — le client déjà ouvert
-POST {{host}}/api/v1/provisioning
+### Confirmer l'e-mail
+# Cognito envoie le code. Le signup renvoie CHALLENGE_REQUIRED et challenge.type EMAIL_OTP_REQUIRED
+# tant que email_verified est faux. Pas de jeton dans cette réponse.
+POST {{host}}/auth/login/challenges/{{challenge_id}}/respond
 Content-Type: application/json
 Accept: application/json
-Authorization: Bearer {{machine_access_token}}
+X-Tisseria-Tenant-Id: {{tenant_id}}
 
 {
-  "username": "marie@escalia.example",
-  "email": "marie@escalia.example",
-  "password": "••••••••",
+  "code": "123456"
+}
+
+> {%
+if (response.body.accessToken) {
+  client.global.set("access_token", response.body.accessToken);
+}
+%}
+
+### Relire le contexte depuis le BFF
+# Le bearer est le jeton humain. La passerelle le transmet à IAM sans le remplacer.
+GET {{host}}/access/context/me/{{tenant_id}}
+Accept: application/json
+Authorization: Bearer {{access_token}}
+
+### Même référence — le compte déjà ouvert
+# Rejoue l'ouverture. Les identifiants de compte restent ceux du premier appel.
+POST {{host}}/signup
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "marie@gmail.com",
+  "email": "marie@gmail.com",
+  "password": "Abcd!23456",
   "consumerReference": "signup-marie"
 }

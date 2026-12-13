@@ -22,6 +22,7 @@ import com.tisseria.iam.domain.spi.IdentityProviderPort
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MembershipIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
 import com.tisseria.iam.domain.validator.MembershipRules
@@ -40,6 +41,7 @@ class CollaboratorService(
   private val membershipIds: MembershipIdGeneratorSpi,
   private val invitations: CollaboratorInvitationPort,
   private val productGrants: ProductGrantApi,
+  private val unitOfWork: MembershipUnitOfWorkSpi,
   private val clock: Clock,
 ) : CollaboratorApi {
 
@@ -65,97 +67,115 @@ class CollaboratorService(
     val client =
       loginClients.loginClientForProduct(productId)
         ?: throw IamException(IamErrorCode.UNKNOWN_PRODUCT, "Unknown or unconfigured product")
+    ensureUniqueProfile(productId, tenant, profileUsername, email)
 
     val existingSubject = identities.resolveHumanSubject(client, loginUsername)
-    val identityCreated: Boolean
-    val subject: String
+    var identityCreated = false
     var temporaryPassword: String? = null
 
-    if (existingSubject != null) {
-      subject = existingSubject
-      identityCreated = false
-      val mapping = identityMappings.findByProductAndSubject(productId, subject)
-      if (mapping != null && !mapping.active) {
-        throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "Identity is not active for this product")
+    try {
+      val subject: String
+      if (existingSubject != null) {
+        subject = existingSubject
+        val mapping = identityMappings.findByProductAndSubject(productId, subject)
+        if (mapping != null && !mapping.active) {
+          throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "Identity is not active for this product")
+        }
+      } else {
+        temporaryPassword = generateTemporaryPassword()
+        identities.provisionTemporaryUser(client, loginUsername, temporaryPassword, email)
+        identityCreated = true
+        subject =
+          identities.resolveHumanSubject(client, loginUsername)
+            ?: throw IamException(IamErrorCode.IDENTITY_PROVIDER_ERROR, "Identity subject could not be resolved")
       }
-    } else {
-      temporaryPassword = generateTemporaryPassword()
-      identities.provisionTemporaryUser(client, loginUsername, temporaryPassword, email)
-      subject =
-        identities.resolveHumanSubject(client, loginUsername)
-          ?: throw IamException(IamErrorCode.IDENTITY_PROVIDER_ERROR, "Identity subject could not be resolved")
-      identityCreated = true
-    }
 
-    val existingMembership = memberships.findByExternalId(productId, tenant, subject)
-    if (existingMembership != null && existingMembership.state != MembershipState.REMOVED) {
-      throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Membership already exists for this identity on the tenant")
-    }
-    if (existingMembership?.state == MembershipState.REMOVED) {
-      throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "A removed membership cannot be reopened")
-    }
+      return unitOfWork.write {
+        val existingMembership = memberships.findByExternalId(productId, tenant, subject)
+        if (existingMembership != null && existingMembership.state != MembershipState.REMOVED) {
+          throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Membership already exists for this identity on the tenant")
+        }
+        if (existingMembership?.state == MembershipState.REMOVED) {
+          throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "A removed membership cannot be reopened")
+        }
 
-    val membershipId = membershipIds.next()
-    if (identityCreated) {
-      identityMappings.save(ProductIdentityMapping(productId = productId, subject = subject, membershipId = membershipId))
-    } else if (identityMappings.findByProductAndSubject(productId, subject) == null) {
-      identityMappings.save(ProductIdentityMapping(productId = productId, subject = subject, membershipId = membershipId))
-    }
+        val membershipId = membershipIds.next()
+        if (identityMappings.findByProductAndSubject(productId, subject) == null) {
+          identityMappings.save(ProductIdentityMapping(productId = productId, subject = subject, membershipId = membershipId))
+        }
 
-    val membership =
-      Membership(
-        membershipId = membershipId,
-        productId = productId,
-        tenantId = tenant,
-        externalId = subject,
-        roles = requestedRoles,
-        state = if (identityCreated) MembershipState.INVITED else MembershipState.ACTIVE,
-        origin = MembershipOrigin.GRANTED,
-        securityIdentifiers = setOf(subject),
-        username = profileUsername,
-        firstName = firstName,
-        lastName = lastName,
-        phoneNumber = phone,
-        email = email,
-        createdAt = clock.instant(),
-      )
-    memberships.save(membership)
-    applyProductAccess(caller, productId, subject, command.productAccess)
-
-    val invitationSent =
-      if (command.sendInvitation && invitations.available()) {
-        invitations.send(
-          CollaboratorInvitation(
+        val membership =
+          Membership(
+            membershipId = membershipId,
             productId = productId,
             tenantId = tenant,
+            externalId = subject,
+            roles = requestedRoles,
+            state = if (identityCreated) MembershipState.INVITED else MembershipState.ACTIVE,
+            origin = MembershipOrigin.GRANTED,
+            securityIdentifiers = setOf(subject),
+            username = profileUsername,
+            firstName = firstName,
+            lastName = lastName,
+            phoneNumber = phone,
             email = email,
-            displayName = listOf(firstName, lastName).joinToString(" "),
-            loginUsername = loginUsername,
-            productDisplayName = productId,
-          ),
+            createdAt = clock.instant(),
+          )
+        memberships.save(membership)
+        applyProductAccess(caller, productId, subject, command.productAccess)
+
+        val invitationSent =
+          if (command.sendInvitation && invitations.available()) {
+            invitations.send(
+              CollaboratorInvitation(
+                productId = productId,
+                tenantId = tenant,
+                email = email,
+                displayName = listOf(firstName, lastName).joinToString(" "),
+                loginUsername = loginUsername,
+                productDisplayName = productId,
+              ),
+            )
+          } else {
+            false
+          }
+
+        if (invitationSent) temporaryPassword = null
+
+        log.info(
+          "iam.collaborator.created product={} tenant={} membershipId={} identityCreated={} invitationSent={}",
+          productId,
+          tenant,
+          membershipId,
+          identityCreated,
+          invitationSent,
         )
-      } else {
-        false
+
+        CreatedCollaborator(
+          membership = membership.normalized(),
+          loginUsername = loginUsername,
+          identityCreated = identityCreated,
+          invitationSent = invitationSent,
+          temporaryPassword = if (identityCreated && !invitationSent) temporaryPassword else null,
+        )
       }
+    } catch (ex: Exception) {
+      if (identityCreated) {
+        runCatching { identities.deleteProvisionedUser(client, loginUsername) }
+          .onFailure { log.warn("iam.collaborator.identity_rollback_failed product={} tenant={}", productId, tenant) }
+      }
+      throw ex
+    }
+  }
 
-    if (invitationSent) temporaryPassword = null
-
-    log.info(
-      "iam.collaborator.created product={} tenant={} membershipId={} identityCreated={} invitationSent={}",
-      productId,
-      tenant,
-      membershipId,
-      identityCreated,
-      invitationSent,
-    )
-
-    return CreatedCollaborator(
-      membership = membership.normalized(),
-      loginUsername = loginUsername,
-      identityCreated = identityCreated,
-      invitationSent = invitationSent,
-      temporaryPassword = if (identityCreated && !invitationSent) temporaryPassword else null,
-    )
+  private fun ensureUniqueProfile(productId: String, tenantId: String, username: String, email: String) {
+    val taken = memberships.listByTenant(productId, tenantId).filter { it.state != MembershipState.REMOVED }
+    if (taken.any { it.username.equals(username, ignoreCase = true) }) {
+      throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Username already exists on this tenant")
+    }
+    if (taken.any { it.email.equals(email, ignoreCase = true) }) {
+      throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Email already exists on this tenant")
+    }
   }
 
   private fun applyProductAccess(

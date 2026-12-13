@@ -1,9 +1,12 @@
 package com.tisseria.iam.infra.secondary.mongo
 
+import com.mongodb.MongoWriteException
 import com.mongodb.client.MongoClient
 import com.mongodb.client.MongoCollection
 import com.mongodb.client.model.Filters
 import com.mongodb.client.model.ReplaceOptions
+import com.tisseria.iam.domain.exception.IamErrorCode
+import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.ActiveMembership
 import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
@@ -21,6 +24,7 @@ class MongoMembershipRepository(
   private val databaseName: String,
 ) : MembershipRepositorySpi {
   init {
+    dropLegacyUserIndex()
     collection().createIndex(
       Indexes.ascending("productId", "tenantId", "externalId"),
       IndexOptions().unique(true),
@@ -28,6 +32,14 @@ class MongoMembershipRepository(
     collection().createIndex(
       Indexes.ascending("membershipId"),
       IndexOptions().unique(true),
+    )
+    collection().createIndex(
+      Indexes.ascending("productId", "tenantId", "username"),
+      IndexOptions().unique(true).partialFilterExpression(Filters.exists("username", true)),
+    )
+    collection().createIndex(
+      Indexes.ascending("productId", "tenantId", "email"),
+      IndexOptions().unique(true).partialFilterExpression(Filters.exists("email", true)),
     )
   }
 
@@ -134,12 +146,24 @@ class MongoMembershipRepository(
           (normalized.lastLoginAt ?: readInstant(existing, "lastLoginAt"))?.let { append("lastLoginAt", Date.from(it)) }
         }
     val options = ReplaceOptions().upsert(true)
-    val session = MongoMembershipSession.get()
-    if (session == null) {
-      collection().replaceOne(Filters.eq("_id", document.getObjectId("_id")), document, options)
-    } else {
-      collection().replaceOne(session, Filters.eq("_id", document.getObjectId("_id")), document, options)
+    val filter = Filters.eq("_id", document.getObjectId("_id"))
+    try {
+      val session = MongoMembershipSession.get()
+      if (session == null) {
+        collection().replaceOne(filter, document, options)
+      } else {
+        collection().replaceOne(session, filter, document, options)
+      }
+    } catch (ex: MongoWriteException) {
+      if (ex.error.code != 11000) throw ex
+      throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Membership already exists for this identity on the tenant")
     }
+  }
+
+  private fun dropLegacyUserIndex() {
+    val legacy = "productId_1_tenantId_1_userId_1"
+    val present = collection().listIndexes().any { it.getString("name") == legacy }
+    if (present) collection().dropIndex(legacy)
   }
 
   private fun read(query: org.bson.conversions.Bson): Document? {

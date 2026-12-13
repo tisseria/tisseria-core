@@ -1,56 +1,122 @@
-### Connexion — mot de passe temporaire → outcome CHALLENGE + session
-POST {{host}}/api/v1/auth/login
+### Escalia — connexion
+# Hôte escalia.api.tisseria.com. Si l'e-mail n'est pas vérifié, la réponse est
+# CHALLENGE_REQUIRED avec challenge.type EMAIL_OTP_REQUIRED, sans jeton.
+POST {{host}}/auth/login
 Content-Type: application/json
 Accept: application/json
+
+{
+  "username": "marie@gmail.com",
+  "password": "Abcd!23456"
+}
+
+> {%
+if (response.body.accessToken) {
+  client.global.set("access_token", response.body.accessToken);
+}
+if (response.body.challenge) {
+  client.global.set("challenge_id", response.body.challenge.id);
+}
+%}
+
+### Escalia — confirmer le code e-mail
+POST {{host}}/auth/login/challenges/{{challenge_id}}/respond
+Content-Type: application/json
+Accept: application/json
+X-Tisseria-Tenant-Id: {{tenant_id}}
+
+{
+  "code": "123456"
+}
+
+> {%
+if (response.body.accessToken) {
+  client.global.set("access_token", response.body.accessToken);
+}
+%}
+
+### Escalia — relire le contexte
+# Le BFF lit le contexte pour lui. Cet appel ne remplit pas le cache de la passerelle.
+GET {{host}}/access/context/me/{{tenant_id}}
+Accept: application/json
+Authorization: Bearer {{access_token}}
+
+### Connexion — mot de passe temporaire → CHALLENGE_REQUIRED
+# L'hôte fixe le produit. Le corps n'envoie pas productCode.
+# Un défi ne contient pas de contexte, même si le tenant est envoyé.
+POST {{host}}/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "marie@gmail.com",
+  "password": "Abcd!23456"
+}
+
+> {%
+if (response.body.challenge) {
+  client.global.set("challenge_id", response.body.challenge.id);
+}
+%}
+
+### Répondre au défi — nouveau mot de passe
+# Le corps contient newPassword, code ou method. Pas de session Cognito.
+# Avec X-Tisseria-Tenant-Id, AUTHENTICATED inclut le contexte de ce tenant.
+@challenge_id = ch-af9cd8cf-77bc-48e0-aa5f-3fe4358a4096
+POST {{host}}/auth/login/challenges/{{challenge_id}}/respond
+Content-Type: application/json
+Accept: application/json
+X-Tisseria-Tenant-Id: {{tenant_id}}
+
+{
+  "newPassword": "Abcd!23456"
+}
+
+> {%
+if (response.body.accessToken) {
+  client.global.set("access_token", response.body.accessToken);
+}
+%}
+
+### Connexion humaine — jeton et contexte
+# Sans l'en-tête X-Tisseria-Tenant-Id, la réponse contient le jeton et omet le contexte.
+POST {{host}}/auth/login
+Content-Type: application/json
+Accept: application/json
+X-Tisseria-Tenant-Id: {{tenant_id}}
 
 {
   "username": "alice@tisseria.example",
-  "password": "••••••••",
-  "productCode": "tisseria"
+  "password": "••••••••"
 }
 
-### Finaliser NEW_PASSWORD_REQUIRED
-POST {{host}}/api/v1/auth/login/challenges/new-password
+> {%
+client.global.set("access_token", response.body.accessToken);
+%}
+
+### M2M — client_credentials
+# L'hôte fixe productCode. Ce jeton ne s'utilise pas sur /api/** : la passerelle répond 403.
+POST {{host}}/auth/m2m/token
 Content-Type: application/json
 Accept: application/json
 
 {
-  "username": "alice@tisseria.example",
-  "newPassword": "••••••••",
-  "session": "{{cognito_session}}",
-  "productCode": "tisseria"
 }
 
-### Connexion humaine — email + mot de passe (retourne accessToken si CONFIRMED)
-POST {{host}}/api/v1/auth/login
-Content-Type: application/json
-Accept: application/json
-
-{
-  "username": "alice@tisseria.example",
-  "password": "••••••••",
-  "productCode": "tisseria"
-}
-
-### M2M — client_credentials via IAM (démo)
-POST {{host}}/api/v1/auth/m2m/token
-Content-Type: application/json
-Accept: application/json
-
-{
-  "productCode": "tisseria"
-}
+> {%
+client.global.set("machine_access_token", response.body.accessToken);
+%}
 
 ### M2M contexte — Bearer machine
-GET {{host}}/api/v1/auth/m2m/context
+GET {{host}}/auth/m2m/context
 Accept: application/json
 Authorization: Bearer {{machine_access_token}}
 
-### Contexte utilisateur — token Cognito access (coller le Bearer)
-GET {{host}}/api/v1/auth/me
+### Contexte utilisateur — token Cognito access
+GET {{host}}/auth/me
 Accept: application/json
 Authorization: Bearer {{access_token}}
 
 ### Sans token — 401
-GET {{host}}/api/v1/auth/me
+GET {{host}}/auth/me
 Accept: application/json

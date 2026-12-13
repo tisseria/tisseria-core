@@ -110,9 +110,39 @@ class AuthenticationOrchestrator(
         ),
       )
     }
+    val emailChallenge = emailVerificationChallenge(step)
+    if (emailChallenge != null) {
+      return emailChallenge
+    }
     JwtPayloadIdentifiers.subject(step.tokens.accessToken)?.let { activation.onAuthenticated(step.productCode, it) }
     log.info("auth.login.authenticated product={} username={}", step.productCode, step.username)
     return HumanLoginOutcome.Authenticated(step.tokens)
+  }
+
+  private fun emailVerificationChallenge(step: AuthenticationStep.Authenticated): HumanLoginOutcome? {
+    if (ChallengeType.EMAIL_OTP_REQUIRED !in policy.enabledChallenges) {
+      return null
+    }
+    val client = clientFor(step.productCode)
+    val verified = identities.humanAuthAttributes(client, step.username)?.emailVerified ?: return null
+    if (verified) {
+      return null
+    }
+    identities.sendEmailAttributeCode(step.tokens.accessToken)
+    log.info("auth.login.email_verification_required product={} username={}", step.productCode, step.username)
+    return materializeChallenge(
+      AuthenticationStep.Challenge(
+        type = ChallengeType.EMAIL_OTP_REQUIRED,
+        providerSession = "",
+        providerChallengeName = "email",
+        phase = ChallengePhase.LOCAL_EMAIL_VERIFICATION,
+        username = step.username,
+        productCode = step.productCode,
+        pendingAccessToken = step.tokens.accessToken,
+        pendingRefreshToken = step.tokens.refreshToken,
+        pendingExpiresInSeconds = step.tokens.expiresInSeconds,
+      ),
+    )
   }
 
   private fun materializeChallenge(step: AuthenticationStep.Challenge): HumanLoginOutcome {
@@ -135,6 +165,9 @@ class AuthenticationOrchestrator(
         phase = step.phase,
         reason = step.reason,
         parameters = step.parameters,
+        pendingAccessToken = step.pendingAccessToken,
+        pendingRefreshToken = step.pendingRefreshToken,
+        pendingExpiresInSeconds = step.pendingExpiresInSeconds,
       )
     val stored =
       if (step.replacesId == null) {

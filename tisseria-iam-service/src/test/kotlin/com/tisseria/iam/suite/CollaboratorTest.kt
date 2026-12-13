@@ -16,6 +16,8 @@ import com.tisseria.iam.domain.spi.CollaboratorInvitationPort
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.HumanLoginClientRegistrySpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
+import com.tisseria.iam.domain.spi.MembershipRepositorySpi
+import com.tisseria.iam.infra.secondary.inmemory.DirectMembershipUnitOfWork
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
@@ -72,8 +74,23 @@ class CollaboratorTest {
       override fun assertAdministrationScope(caller: com.tisseria.iam.domain.model.UserTokenClaims, key: com.tisseria.iam.domain.api.ProductGrantKey) {}
     }
 
-  private val service =
-    CollaboratorService(humans, machines, logins, identities, mappings, memberships, roles, { PublicRecordCode.fromIndex('M', ++nextId) }, invitations, grants, Clock.systemUTC())
+  private val service = newService(memberships)
+
+  private fun newService(store: MembershipRepositorySpi) =
+    CollaboratorService(
+      humans,
+      machines,
+      logins,
+      identities,
+      mappings,
+      store,
+      roles,
+      { PublicRecordCode.fromIndex('M', ++nextId) },
+      invitations,
+      grants,
+      DirectMembershipUnitOfWork(),
+      Clock.systemUTC(),
+    )
 
   @Test
   fun `creates collaborator with profile and one-time temporary password`() {
@@ -92,6 +109,70 @@ class CollaboratorTest {
     assertEquals(MembershipState.INVITED, created.membership.state)
     assertEquals("andre@example.com", created.membership.email)
     assertTrue(PublicRecordCode.isMembership(created.membership.membershipId))
+  }
+
+  @Test
+  fun `refuses a username or email already used on the tenant`() {
+    bootstrapPrincipal()
+    memberships.save(
+      Membership(
+        membershipId = "taken",
+        productId = "tisseria",
+        tenantId = "local",
+        externalId = "sub-taken",
+        roles = setOf("MEMBER"),
+        state = MembershipState.ACTIVE,
+        origin = MembershipOrigin.GRANTED,
+        securityIdentifiers = setOf("sub-taken"),
+        username = "andre",
+        email = "andre@example.com",
+      ),
+    )
+    val username =
+      assertThrows<IamException> {
+        service.create(
+          claims("sub-admin"),
+          "local",
+          CreateCollaboratorCommand("andre", "A", "B", "other@example.com", null, setOf("MEMBER"), false),
+        )
+      }
+    assertEquals(IamErrorCode.MEMBERSHIP_CONFLICT, username.code)
+    assertFalse(identities.hasUser("other@example.com"))
+    val email =
+      assertThrows<IamException> {
+        service.create(
+          claims("sub-admin"),
+          "local",
+          CreateCollaboratorCommand("other", "A", "B", "andre@example.com", null, setOf("MEMBER"), false),
+        )
+      }
+    assertEquals(IamErrorCode.MEMBERSHIP_CONFLICT, email.code)
+    assertFalse(identities.hasUser("andre@example.com"))
+  }
+
+  @Test
+  fun `removes the identity when membership persistence fails`() {
+    bootstrapPrincipal()
+    val failing =
+      object : MembershipRepositorySpi by memberships {
+        override fun save(membership: Membership) {
+          if (membership.externalId != "sub-admin") {
+            throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Membership already exists for this identity on the tenant")
+          }
+          memberships.save(membership)
+        }
+      }
+    val error =
+      assertThrows<IamException> {
+        newService(failing).create(
+          claims("sub-admin"),
+          "local",
+          CreateCollaboratorCommand("merlin", "Merlin", "M", "merlin@example.com", null, setOf("MEMBER"), false),
+        )
+      }
+    assertEquals(IamErrorCode.MEMBERSHIP_CONFLICT, error.code)
+    assertFalse(identities.hasUser("merlin@example.com"))
+    assertEquals(null, memberships.findByExternalId("tisseria", "local", "sub-merlin@example.com"))
   }
 
   @Test

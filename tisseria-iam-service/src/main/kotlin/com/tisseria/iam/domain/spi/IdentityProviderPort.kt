@@ -40,6 +40,9 @@ interface IdentityProviderPort {
 
   fun provisionTemporaryUser(client: HumanLoginClientConfig, username: String, password: String, email: String)
 
+  /** Retire une identité créée dans le même appel quand la persistance a échoué. */
+  fun deleteProvisionedUser(client: HumanLoginClientConfig, username: String) = Unit
+
   /** Crée l'identité humaine et retourne le subject fournisseur (`sub`), distinct du userId IAM. */
   fun openHumanIdentity(client: HumanLoginClientConfig, username: String, password: String, email: String): String
 
@@ -48,6 +51,12 @@ interface IdentityProviderPort {
 
   /** Attributs d'authentification Cognito (lecture admin), ou null si l'utilisateur est inconnu. */
   fun humanAuthAttributes(client: HumanLoginClientConfig, loginUsername: String): HumanAuthAttributes? = null
+
+  /** Envoie le code de vérification de l'attribut e-mail avec le jeton d'accès déjà obtenu. */
+  fun sendEmailAttributeCode(accessToken: String) = Unit
+
+  /** Confirme le code reçu et marque l'e-mail vérifié. */
+  fun confirmEmailAttribute(accessToken: String, code: String) = Unit
 
   /** Échange un refresh token Cognito. Ne conserve pas le jeton. */
   fun refresh(client: HumanLoginClientConfig, username: String, refreshToken: String): HumanLoginTokens

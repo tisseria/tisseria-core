@@ -16,6 +16,7 @@ import com.tisseria.iam.infra.secondary.cognito.CognitoChallengeMapper
 
 class ScriptedIdentityProvider : IdentityProviderPort {
   var nextFailure: IamErrorCode? = null
+  var crashNextLogin: Boolean = false
   var failNextPasswordSet: Boolean = false
   var openedIdentities: Int = 0
 
@@ -26,6 +27,7 @@ class ScriptedIdentityProvider : IdentityProviderPort {
 
   fun reset() {
     nextFailure = null
+    crashNextLogin = false
     failNextPasswordSet = false
     openedIdentities = 0
     users.clear()
@@ -51,6 +53,10 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     username: String,
     password: String,
   ): ProviderOutcome {
+    if (crashNextLogin) {
+      crashNextLogin = false
+      throw IllegalStateException("password=super-secret")
+    }
     consumeFailure()
     val user = users[username] ?: throw AuthenticationFailures.exception(IamErrorCode.INVALID_CREDENTIALS)
     if (user.password != password) {
@@ -211,7 +217,7 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     password: String,
     email: String,
   ) {
-    users[username] = User(username = username, password = password, email = email, permanent = true)
+    users[username] = User(username = username, password = password, email = email, permanent = true, emailVerified = false)
     if (failNextPasswordSet) {
       failNextPasswordSet = false
       users.remove(username)
@@ -225,14 +231,32 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     password: String,
     email: String,
   ) {
-    users[username] = User(username = username, password = password, email = email, permanent = false, emailVerified = false)
+    users[username] = User(username = username, password = password, email = email, permanent = false, emailVerified = true)
   }
+
+  override fun deleteProvisionedUser(client: HumanLoginClientConfig, username: String) {
+    users.remove(username.trim())
+  }
+
+  fun hasUser(username: String): Boolean = users.containsKey(username.trim())
 
   override fun resolveHumanSubject(client: HumanLoginClientConfig, loginUsername: String): String? =
     users[loginUsername.trim()]?.let { "sub-${it.username}" }
 
   override fun humanAuthAttributes(client: HumanLoginClientConfig, loginUsername: String): HumanAuthAttributes? =
     users[loginUsername.trim()]?.let { HumanAuthAttributes(emailVerified = it.emailVerified) }
+
+  override fun sendEmailAttributeCode(accessToken: String) {
+    usernameFromAccessToken(accessToken)
+  }
+
+  override fun confirmEmailAttribute(accessToken: String, code: String) {
+    val user = users.getValue(usernameFromAccessToken(accessToken))
+    if (code != user.totpCode) {
+      throw AuthenticationFailures.exception(IamErrorCode.INVALID_CODE)
+    }
+    user.emailVerified = true
+  }
 
   override fun openHumanIdentity(
     client: HumanLoginClientConfig,
@@ -243,7 +267,7 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     if (users.containsKey(username)) {
       throw AuthenticationFailures.exception(IamErrorCode.IDENTITY_PROVIDER_ERROR)
     }
-    users[username] = User(username = username, password = password, email = email, permanent = true)
+    users[username] = User(username = username, password = password, email = email, permanent = true, emailVerified = false)
     openedIdentities += 1
     return "sub-$username"
   }
@@ -317,6 +341,6 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     var unknownChallenge: Boolean = false,
     var totpCode: String = "123456",
     var resetCode: String? = null,
-    var emailVerified: Boolean = false,
+    var emailVerified: Boolean = true,
   )
 }

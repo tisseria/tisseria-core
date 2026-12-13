@@ -19,6 +19,9 @@ sealed interface AuthenticationStep {
     val reason: String? = null,
     val parameters: ChallengeParameters = ChallengeParameters(),
     val replacesId: String? = null,
+    val pendingAccessToken: String? = null,
+    val pendingRefreshToken: String? = null,
+    val pendingExpiresInSeconds: Int? = null,
   ) : AuthenticationStep
 
   data class Failed(val code: IamErrorCode) : AuthenticationStep

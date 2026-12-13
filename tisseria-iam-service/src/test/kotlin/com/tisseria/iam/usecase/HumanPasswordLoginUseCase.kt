@@ -33,10 +33,17 @@ abstract class HumanPasswordLoginUseCase {
   }
 
   @Test
-  fun `AUTH-08 definitive provisioning logs in without a password challenge`() {
+  fun `AUTH-08 definitive provisioning asks for the email code before tokens`() {
     tester.provision("created@tisseria.example", "chosen-secret", "tisseria", "created@tisseria.example")
-    tester.login("created@tisseria.example", "chosen-secret", "tisseria")
-      .assertAccessToken("access:created@tisseria.example")
+    val challenge =
+      tester.login("created@tisseria.example", "chosen-secret", "tisseria")
+        .assertChallenge(ChallengeType.EMAIL_OTP_REQUIRED)
+        .assertNoCognitoSessionExposed()
+    tester.respond(
+      challenge.challengeId(),
+      "tisseria",
+      ChallengeResponse.VerificationCode("123456"),
+    ).assertAccessToken("access:created@tisseria.example")
   }
 
   @Test
