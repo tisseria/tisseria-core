@@ -1,0 +1,28 @@
+# Floci (Cognito et SES) et Mailpit, pour un rejeu local lancé par tisseria-e2e.
+# Contre dev ou nprod, ne pas démarrer ce fichier : poser E2E_BASE_URL sur l'instance.
+# SES stocke chaque envoi et le relaie vers Mailpit. Les jetons Cognito peuvent
+# durer moins de 5 minutes (limite AWS) grâce à ENFORCE_TOKEN_VALIDITY_LIMITS.
+name: tisseria-e2e
+
+services:
+  mailpit:
+    image: axllent/mailpit
+    container_name: tisseria-e2e-mailpit
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  floci:
+    image: floci/floci:latest
+    container_name: tisseria-e2e-floci
+    depends_on:
+      - mailpit
+    ports:
+      - "4566:4566"
+    environment:
+      FLOCI_SERVICES_COGNITO_ENABLED: "true"
+      FLOCI_SERVICES_COGNITO_ENFORCE_TOKEN_VALIDITY_LIMITS: "false"
+      FLOCI_SERVICES_SES_ENABLED: "true"
+      FLOCI_SERVICES_SES_SMTP_HOST: mailpit
+      FLOCI_SERVICES_SES_SMTP_PORT: "1025"
+      FLOCI_SERVICES_SES_SMTP_STARTTLS: DISABLED

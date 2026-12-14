@@ -33,5 +33,5 @@ tisseria:
         eventType: CatalogPermissionUpdated
         productId: ""
         topic: tisseria.local.catalog.events
-        cron: "0 0 * * * *"
+        cron: "0 * * * * *"
         ttl: 7d

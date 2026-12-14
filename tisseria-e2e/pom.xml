@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.tisseria</groupId>
+        <artifactId>tisseria</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>tisseria-e2e</artifactId>
+    <name>tisseria-e2e</name>
+    <description>Rejeu Karate des fixtures contre la passerelle. Floci et Mailpit pour un rejeu local.</description>
+
+    <properties>
+        <karate.version>1.5.2</karate.version>
+        <e2e.skip>true</e2e.skip>
+        <e2e.baseUrl>http://localhost:8888</e2e.baseUrl>
+        <e2e.mailUrl>http://localhost:8025</e2e.mailUrl>
+        <e2e.flociUrl>http://localhost:4566</e2e.flociUrl>
+        <e2e.fixtures>${project.basedir}/../tisseria-docs/fixtures/identity</e2e.fixtures>
+        <e2e.catalogUrl>http://localhost:8080</e2e.catalogUrl>
+        <e2e.catalogFixtures>${project.basedir}/../tisseria-docs/fixtures/catalog</e2e.catalogFixtures>
+        <e2e.profile></e2e.profile>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.karatelabs</groupId>
+            <artifactId>karate-junit5</artifactId>
+            <version>${karate.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*IT.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <skipITs>${e2e.skip}</skipITs>
+                    <includes>
+                        <include>**/*IT.java</include>
+                    </includes>
+                    <systemPropertyVariables>
+                        <e2e.baseUrl>${e2e.baseUrl}</e2e.baseUrl>
+                        <e2e.mailUrl>${e2e.mailUrl}</e2e.mailUrl>
+                        <e2e.flociUrl>${e2e.flociUrl}</e2e.flociUrl>
+                        <e2e.fixtures>${e2e.fixtures}</e2e.fixtures>
+                        <e2e.catalogUrl>${e2e.catalogUrl}</e2e.catalogUrl>
+                        <e2e.catalogFixtures>${e2e.catalogFixtures}</e2e.catalogFixtures>
+                        <e2e.profile>${e2e.profile}</e2e.profile>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

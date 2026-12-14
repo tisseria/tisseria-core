@@ -21,10 +21,12 @@
 
     <modules>
         <module>tisseria-iam-lib</module>
+        <module>tisseria-security-catalog-permissions</module>
         <module>tisseria-iam-service</module>
         <module>tisseria-job</module>
         <module>tisseria-api-gateway</module>
         <module>tisseria-security-catalog</module>
+        <module>tisseria-e2e</module>
     </modules>
 
     <properties>
@@ -39,6 +41,11 @@
             <dependency>
                 <groupId>com.tisseria</groupId>
                 <artifactId>tisseria-iam-lib</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tisseria</groupId>
+                <artifactId>tisseria-security-catalog-permissions</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
