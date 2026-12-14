@@ -1,20 +1,13 @@
 package com.tisseria.iam.lib.account
 
+import com.tisseria.iam.lib.access.CurrentAccess
+
 interface IamAccountClient {
   fun openAccount(account: OpenAccount): OpenedAccount
 
-  fun createCollaborator(
-    accessToken: String,
-    tenantId: String,
-    collaborator: NewCollaborator,
-    productCode: String? = null,
-  ): CreatedCollaborator
+  fun createCollaborator(access: CurrentAccess, collaborator: NewCollaborator): CreatedCollaborator
 
-  fun listCollaborators(
-    accessToken: String,
-    tenantId: String,
-    productCode: String? = null,
-  ): List<CollaboratorSeat>
+  fun listCollaborators(access: CurrentAccess): List<CollaboratorSeat>
 }
 
 data class CollaboratorSeat(

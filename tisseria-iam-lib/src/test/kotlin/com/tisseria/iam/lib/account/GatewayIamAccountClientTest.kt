@@ -2,6 +2,7 @@ package com.tisseria.iam.lib.account
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import com.tisseria.iam.lib.access.CurrentAccess
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -145,10 +146,8 @@ class GatewayIamAccountClientTest {
     try {
       val created =
         client(server).createCollaborator(
-          accessToken = "Bearer internal-token",
-          tenantId = "TFY-A-9G",
-          collaborator = NewCollaborator("jean.martin", "Jean", "Martin", "jean.martin@example.com", setOf("RRR")),
-          productCode = "escalia",
+          access("Bearer internal-token", "TFY-A-9G"),
+          NewCollaborator("jean.martin", "Jean", "Martin", "jean.martin@example.com", setOf("RRR")),
         )
       assertThat(created.membershipId).isEqualTo("MJ3W-CCWY-Q21")
       assertThat(created.username).isEqualTo("jean.martin")
@@ -174,9 +173,8 @@ class GatewayIamAccountClientTest {
     try {
       assertThatThrownBy {
         client(server).createCollaborator(
-          accessToken = "internal-token",
-          tenantId = "local",
-          collaborator = NewCollaborator("jean.martin", "Jean", "Martin", "jean.martin@example.com", setOf("RRR")),
+          access("internal-token", "local"),
+          NewCollaborator("jean.martin", "Jean", "Martin", "jean.martin@example.com", setOf("RRR")),
         )
       }
         .isInstanceOf(IamAccountException::class.java)
@@ -208,7 +206,7 @@ class GatewayIamAccountClientTest {
     }
     server.start()
     try {
-      val listed = client(server).listCollaborators("human-token", "TFY", "escalia")
+      val listed = client(server).listCollaborators(access("human-token", "TFY"))
       assertThat(listed.map { it.membershipId }).containsExactly("m-owner", "m-staff")
       assertThat(listed.first { it.membershipId == "m-staff" }.roles).containsExactly("RRR")
       assertThat(listed.map { it.origin }).doesNotContain("PLATFORM_GRANT")
@@ -227,6 +225,16 @@ class GatewayIamAccountClientTest {
     val port = server.address.port
     return GatewayIamAccountClient("http://127.0.0.1:$port", clock = clock)
   }
+
+  @Test
+  fun `a caller without tenant cannot reach IAM`() {
+    assertThatThrownBy { GatewayIamAccountClient("http://127.0.0.1:1").listCollaborators(access("token", "")) }
+      .isInstanceOf(IamAccountException::class.java)
+      .hasMessage("Collaborator list requires a tenant id")
+  }
+
+  private fun access(token: String, tenant: String) =
+    CurrentAccess(productId = "escalia", tenantId = tenant, membershipId = "m-owner", subject = "sub-owner", accessToken = token)
 
   private fun marie() = OpenAccount("marie@escalia.example", "marie@escalia.example", "chosen-by-marie", "signup-marie")
 

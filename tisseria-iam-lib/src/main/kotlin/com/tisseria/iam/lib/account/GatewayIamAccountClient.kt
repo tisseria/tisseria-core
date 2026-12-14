@@ -1,5 +1,6 @@
 package com.tisseria.iam.lib.account
 
+import com.tisseria.iam.lib.access.CurrentAccess
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder
 import org.springframework.boot.http.client.HttpClientSettings
 import org.springframework.boot.http.client.HttpRedirects
@@ -73,26 +74,14 @@ class GatewayIamAccountClient(
     )
   }
 
-  override fun createCollaborator(
-    accessToken: String,
-    tenantId: String,
-    collaborator: NewCollaborator,
-    productCode: String?,
-  ): CreatedCollaborator {
-    val bearer = accessToken.trim().removePrefix("Bearer ").trim()
-    if (bearer.isEmpty()) {
-      throw IamAccountException(401, "Collaborator creation requires an access token")
-    }
-    val tenant = tenantId.trim()
-    if (tenant.isEmpty() || tenant.contains('/')) {
-      throw IamAccountException(400, "Collaborator creation requires a tenant id")
-    }
+  override fun createCollaborator(access: CurrentAccess, collaborator: NewCollaborator): CreatedCollaborator {
+    val (bearer, tenant) = caller(access, "Collaborator creation")
     val response =
       post(
         path = "/tenants/$tenant/collaborators",
         body = collaboratorBody(collaborator),
         bearer = bearer,
-        product = productCode?.trim()?.takeIf { it.isNotEmpty() },
+        product = access.productId.trim().takeIf { it.isNotEmpty() },
       )
     if (response.statusCode !in 200..299) {
       throw IamAccountException(
@@ -112,24 +101,13 @@ class GatewayIamAccountClient(
     )
   }
 
-  override fun listCollaborators(
-    accessToken: String,
-    tenantId: String,
-    productCode: String?,
-  ): List<CollaboratorSeat> {
-    val bearer = accessToken.trim().removePrefix("Bearer ").trim()
-    if (bearer.isEmpty()) {
-      throw IamAccountException(401, "Collaborator list requires an access token")
-    }
-    val tenant = tenantId.trim()
-    if (tenant.isEmpty() || tenant.contains('/')) {
-      throw IamAccountException(400, "Collaborator list requires a tenant id")
-    }
+  override fun listCollaborators(access: CurrentAccess): List<CollaboratorSeat> {
+    val (bearer, tenant) = caller(access, "Collaborator list")
     val response =
       get(
         path = "/tenants/$tenant/memberships",
         bearer = bearer,
-        product = productCode?.trim()?.takeIf { it.isNotEmpty() },
+        product = access.productId.trim().takeIf { it.isNotEmpty() },
       )
     if (response.statusCode !in 200..299) {
       throw IamAccountException(
@@ -152,6 +130,18 @@ class GatewayIamAccountClient(
         )
       }
       .filter { it.origin != PLATFORM_GRANT }
+  }
+
+  private fun caller(access: CurrentAccess, call: String): Pair<String, String> {
+    val bearer = access.accessToken.trim().removePrefix("Bearer ").trim()
+    if (bearer.isEmpty()) {
+      throw IamAccountException(401, "$call requires an access token")
+    }
+    val tenant = access.tenantId.trim()
+    if (tenant.isEmpty() || tenant.contains('/')) {
+      throw IamAccountException(400, "$call requires a tenant id")
+    }
+    return bearer to tenant
   }
 
   private fun collaboratorBody(collaborator: NewCollaborator): String {
