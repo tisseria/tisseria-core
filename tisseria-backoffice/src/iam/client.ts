@@ -150,6 +150,8 @@ async function iamFetch(input: string, init?: RequestInit): Promise<Response> {
     const tenant = selectedTenantId();
     if (tenant) headers.set('X-Tisseria-Tenant-Id', tenant);
   }
+  headers.set('Cache-Control', 'no-store');
+  headers.set('Pragma', 'no-cache');
   try {
     return await globalThis.fetch(input, { ...init, headers });
   } catch {
@@ -248,10 +250,15 @@ async function rejectIam(response: Response, bodyOverride?: Record<string, unkno
 }
 
 export async function submitLogin(username: string, password: string): Promise<HumanLoginResponse> {
+  const product = iamConfig().productCode;
   const response = await iamFetch(authPath('/login'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ username, password, productCode: iamConfig().productCode }),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Tisseria-Product': product,
+    },
+    body: JSON.stringify({ username, password, productCode: product }),
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
@@ -272,10 +279,15 @@ export async function respondToChallenge(
   challengeId: string,
   fields: { newPassword?: string; code?: string; method?: string },
 ): Promise<HumanLoginResponse> {
+  const product = iamConfig().productCode;
   const response = await iamFetch(authPath(`/login/challenges/${encodeURIComponent(challengeId)}/respond`), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ productCode: iamConfig().productCode, ...fields }),
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Tisseria-Product': product,
+    },
+    body: JSON.stringify({ productCode: product, ...fields }),
   });
   if (!response.ok) await rejectIam(response);
   return pickLoginFields(await response.json());
@@ -428,7 +440,7 @@ export async function fetchProductGrantDecision(
 
 export async function listRegisteredProducts(accessToken: string): Promise<string[]> {
   const { productCodes } = await iamJson<{ productCodes: string[] }>(
-    await iamFetch(productPath('/v1/products'), { headers: bearer(accessToken) }),
+    await iamFetch(productPath('/v1/products'), { headers: catalogHeaders(accessToken) }),
   );
   return productCodes;
 }
@@ -558,13 +570,23 @@ export async function logout(accessToken: string): Promise<void> {
   await iamJson<void>(await iamFetch(authPath('/logout'), { method: 'POST', headers: bearer(accessToken) }));
 }
 
+function catalogHeaders(accessToken: string): HeadersInit {
+  return {
+    ...bearer(accessToken),
+    // The catalog sits on the console host and only accepts an internal JWT for that host product.
+    // After a seat switch, session product/tenant would mint an Escalia JWT and the catalog would reject it.
+    'X-Tisseria-Product': iamConfig().productCode,
+    'X-Tisseria-Tenant-Id': '',
+  };
+}
+
 export async function fetchProductCatalog(accessToken: string, productCode = iamConfig().productCode): Promise<ProductCatalog> {
   const specific = await iamFetch(productPath(`/api/v1/products/${encodeURIComponent(productCode)}/permissions`), {
-    headers: bearer(accessToken),
+    headers: catalogHeaders(accessToken),
   });
   if (specific.ok) return (await specific.json()) as ProductCatalog;
   if (productCode === iamConfig().productCode) {
-    return iamJson(await iamFetch(productPath('/v1/products/permissions'), { headers: bearer(accessToken) }));
+    return iamJson(await iamFetch(productPath('/v1/products/permissions'), { headers: catalogHeaders(accessToken) }));
   }
   return rejectIam(specific);
 }

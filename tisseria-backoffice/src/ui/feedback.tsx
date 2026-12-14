@@ -70,26 +70,43 @@ export function SkeletonBlock({ lines = 3 }: { lines?: number }) {
   );
 }
 
-type Toast = { id: number; tone: 'success' | 'danger'; message: string };
+type Toast = { id: number; tone: 'success' | 'danger' | 'info'; message: string; leaving: boolean };
 const ToastContext = React.createContext<(tone: Toast['tone'], message: string) => void>(() => {});
+
+const toastIcons = { success: CheckCircle2, danger: OctagonAlert, info: Info } as const;
+const toastVisibleMs: Record<Toast['tone'], number> = { success: 3500, danger: 5000, info: 4000 };
+const toastFadeMs = 360;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
   const push = React.useCallback((tone: Toast['tone'], message: string) => {
     const id = Date.now() + Math.random();
-    setToasts((current) => [...current.slice(-2), { id, tone, message }]);
-    window.setTimeout(() => setToasts((current) => current.filter((toast) => toast.id !== id)), 5000);
+    setToasts((current) => [...current.slice(-2), { id, tone, message, leaving: false }]);
+    window.setTimeout(() => {
+      setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast)));
+      window.setTimeout(
+        () => setToasts((current) => current.filter((toast) => toast.id !== id)),
+        toastFadeMs,
+      );
+    }, toastVisibleMs[tone]);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
       <div className="toast-region" aria-live="polite" aria-atomic="false">
-        {toasts.map((toast) => (
-          <div key={toast.id} className={cn('toast', `tone-${toast.tone}`)} role={toast.tone === 'danger' ? 'alert' : 'status'}>
-            {toast.tone === 'success' ? <CheckCircle2 aria-hidden="true" /> : <OctagonAlert aria-hidden="true" />}
-            <span>{toast.message}</span>
-          </div>
-        ))}
+        {toasts.map((toast) => {
+          const Icon = toastIcons[toast.tone];
+          return (
+            <div
+              key={toast.id}
+              className={cn('toast', `tone-${toast.tone}`, toast.leaving && 'is-leaving')}
+              role={toast.tone === 'danger' ? 'alert' : 'status'}
+            >
+              <Icon aria-hidden="true" />
+              <span>{toast.message}</span>
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

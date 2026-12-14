@@ -52,14 +52,16 @@ import {
   formatPhone,
   normalizePhone,
   phoneFieldError,
+  phoneInputValue,
   revealError,
   phoneVerifiedLabel,
   membershipDisplayName,
   membershipInitials,
   membershipLegalName,
   membershipSortKey,
-  originHelp,
+  originHelpItems,
   originLabel,
+  stateHelpItems,
   roleNames,
   stateLabel,
   type MembershipState,
@@ -100,6 +102,17 @@ function useRoleDirectory() {
 
 function identityGuides(en: boolean) {
   return guides(en, 'iam', 'tokens', 'invalidation');
+}
+
+function FieldHint({ label, tip, children }: { label: string; tip: string; children: React.ReactNode }) {
+  return (
+    <span className="fact-label">
+      {label}
+      <InfoTip label={tip}>
+        <div className="origin-help">{children}</div>
+      </InfoTip>
+    </span>
+  );
 }
 
 function personName(membership: Membership, t: T): string {
@@ -305,7 +318,7 @@ export function IdentitiesScreen() {
   const { t, en } = usePreferences();
   const { token, tenant, productCode, user, can } = useConsole();
   const allowed = can(perm.membershipsRead);
-  const memberships = useResource(() => listMemberships(token, tenant), [token, tenant], allowed);
+  const memberships = useResource(() => listMemberships(token, tenant), [token, tenant, productCode], allowed);
   const directory = useRoleDirectory();
   const [query, setQuery] = React.useState('');
   const [status, setStatus] = React.useState<'all' | MembershipState>('all');
@@ -698,14 +711,14 @@ function ProfileDialog({
   const toast = useToast();
   const [firstName, setFirstName] = React.useState(membership.firstName ?? '');
   const [lastName, setLastName] = React.useState(membership.lastName ?? '');
-  const [phone, setPhone] = React.useState(membership.phoneNumber ?? '');
+  const [phone, setPhone] = React.useState(() => formatPhone(membership.phoneNumber));
   const [busy, setBusy] = React.useState(false);
   const [attempted, setAttempted] = React.useState(false);
   React.useEffect(() => {
     if (!open) return;
     setFirstName(membership.firstName ?? '');
     setLastName(membership.lastName ?? '');
-    setPhone(membership.phoneNumber ?? '');
+    setPhone(formatPhone(membership.phoneNumber));
     setAttempted(false);
   }, [open, membership]);
   const firstError = firstName.trim() ? '' : t('Indiquez le prénom.', 'Enter the first name.');
@@ -765,10 +778,21 @@ function ProfileDialog({
           label={t('Téléphone', 'Phone')}
           htmlFor="profile-phone"
           optional={t('facultatif', 'optional')}
-          help={t('Canada : 438 111 1111. Autre pays : commencez par +.', 'Canada: 438 111 1111. Another country: start with +.')}
+          help={t(
+            'Canada et États-Unis : +1 514 555-1212, ou 514 555-1212. Autre pays : commencez par +.',
+            'Canada and the United States: +1 514 555-1212, or 514 555-1212. Another country: start with +.',
+          )}
           error={revealError(attempted, phone, phoneError)}
         >
-          <Input id="profile-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" aria-invalid={revealError(attempted, phone, phoneError) ? true : undefined} />
+          <Input
+            id="profile-phone"
+            type="tel"
+            value={phone}
+            onChange={(event) => setPhone(phoneInputValue(event.target.value))}
+            onBlur={() => setPhone((current) => phoneInputValue(current.trim()))}
+            autoComplete="tel"
+            aria-invalid={revealError(attempted, phone, phoneError) ? true : undefined}
+          />
         </FormField>
       </div>
     </Modal>
@@ -847,28 +871,97 @@ function IdentityOverview({
             </Fact>
             <Fact label={t('Date de création', 'Created')}>{formatDateTime(membership.createdAt, locale)}</Fact>
             <Fact label={t('Dernière connexion', 'Last sign-in')}>{formatDateTime(membership.lastLoginAt, locale)}</Fact>
-            <Fact label={t('Identifiant externe', 'External ID')}>
+            <Fact
+              label={
+                <FieldHint label={t('Identifiant externe', 'External ID')} tip={t('Signification de l’identifiant externe', 'What the external ID means')}>
+                  <p>
+                    <strong>{t('Identifiant externe', 'External ID')}</strong>
+                    <span>
+                      {t(
+                        'Identifiant de la personne chez le fournisseur d’identité (Cognito sub). Il relie tous les sièges de la même personne, tous produits et tous clients. Ce n’est pas le code collaborateur.',
+                        'The person’s identifier at the identity provider (Cognito sub). It links every seat of the same person, across products and clients. It is not the collaborator code.',
+                      )}
+                    </span>
+                  </p>
+                </FieldHint>
+              }
+            >
               <IdCopy value={membership.externalId} label={t('Copier', 'Copy')} />
             </Fact>
-            <Fact label={t('Code collaborateur', 'Collaborator code')}>
+            <Fact
+              label={
+                <FieldHint label={t('Code collaborateur', 'Collaborator code')} tip={t('Signification du code collaborateur', 'What the collaborator code means')}>
+                  <p>
+                    <strong>{t('Code collaborateur', 'Collaborator code')}</strong>
+                    <span>
+                      {t(
+                        'Identifiant public de ce siège (produit × client), au format MXX-X-XX. Il est porté dans les API et le jeton interne (user_id). Un nouveau siège reçoit un nouveau code. Les anciens codes plus longs restent valides.',
+                        'Public identifier of this seat (product × client), in the MXX-X-XX format. It is carried in APIs and the internal token (user_id). A new seat receives a new code. Longer legacy codes remain valid.',
+                      )}
+                    </span>
+                  </p>
+                </FieldHint>
+              }
+            >
               <IdCopy value={membership.membershipId} label={t('Copier', 'Copy')} />
             </Fact>
-            <Fact label={t('Statut', 'Status')}>
+            <Fact
+              label={
+                <FieldHint label={t('Statut', 'Status')} tip={t('Signification du statut', 'What status means')}>
+                  {stateHelpItems(t).map((item) => (
+                    <p key={item.label}>
+                      <strong>{item.label}</strong>
+                      <span>{item.meaning}</span>
+                    </p>
+                  ))}
+                </FieldHint>
+              }
+            >
               <Badge tone={state.tone} dot>
                 {state.label}
               </Badge>
             </Fact>
             <Fact
               label={
-                <span className="fact-label">
-                  {t('Origine', 'Origin')}
-                  <InfoTip label={t('Signification de l’origine', 'What origin means')}>{originHelp(t)}</InfoTip>
-                </span>
+                <FieldHint label={t('Origine', 'Origin')} tip={t('Signification de l’origine', 'What origin means')}>
+                  {originHelpItems(t).map((item) => (
+                    <p key={item.label}>
+                      <strong>{item.label}</strong>
+                      <span>{item.meaning}</span>
+                    </p>
+                  ))}
+                </FieldHint>
               }
             >
               {originLabel(membership.origin, t)}
             </Fact>
-            <Fact label={t('Produit · client', 'Product · client')}>
+            <Fact
+              label={
+                <FieldHint
+                  label={t('Produit · client', 'Product · client')}
+                  tip={t('Signification de produit et client', 'What product and client mean')}
+                >
+                  <p>
+                    <strong>{t('Produit', 'Product')}</strong>
+                    <span>
+                      {t(
+                        'Espace applicatif de ce siège (Escalia, Tisseria, …). Les rôles et permissions sont ceux de ce produit.',
+                        'Application space of this seat (Escalia, Tisseria, …). Roles and permissions belong to this product.',
+                      )}
+                    </span>
+                  </p>
+                  <p>
+                    <strong>{t('Client', 'Client')}</strong>
+                    <span>
+                      {t(
+                        'Organisation (tenant) dans laquelle ce siège existe. Le même produit peut avoir plusieurs clients ; une personne a un code collaborateur distinct par couple produit × client.',
+                        'Organisation (tenant) this seat belongs to. The same product can have several clients; a person has a distinct collaborator code per product × client pair.',
+                      )}
+                    </span>
+                  </p>
+                </FieldHint>
+              }
+            >
               {productCode} · {tenant}
             </Fact>
           </Facts>
@@ -1321,10 +1414,21 @@ export function NewIdentityScreen() {
               label={t('Numéro de téléphone', 'Phone number')}
               htmlFor="col-phone"
               optional={t('facultatif', 'optional')}
-              help={t('Canada : 438 111 1111. Autre pays : commencez par +.', 'Canada: 438 111 1111. Another country: start with +.')}
+              help={t(
+                'Canada et États-Unis : +1 514 555-1212, ou 514 555-1212. Autre pays : commencez par +.',
+                'Canada and the United States: +1 514 555-1212, or 514 555-1212. Another country: start with +.',
+              )}
               error={revealError(attempted, phone, phoneError)}
             >
-              <Input id="col-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" aria-invalid={revealError(attempted, phone, phoneError) ? true : undefined} />
+              <Input
+                id="col-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(phoneInputValue(e.target.value))}
+                onBlur={() => setPhone((current) => phoneInputValue(current.trim()))}
+                autoComplete="tel"
+                aria-invalid={revealError(attempted, phone, phoneError) ? true : undefined}
+              />
             </FormField>
           </Section>
           <Section

@@ -1400,7 +1400,7 @@ components:
           description: Cognito subject (externalId)
         membershipId:
           type: string
-          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX). Legacy identifiers remain accepted.
+          description: Collaborator public code stored as membershipId (MXX-X-XX). Legacy identifiers remain accepted.
           example: M7K2-9H3P-4WQ
         tenantId:
           type: string
@@ -1511,7 +1511,7 @@ components:
       properties:
         membershipId:
           type: string
-          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX). Also used as JWT user_id when minted. Legacy identifiers remain accepted.
+          description: Collaborator public code stored as membershipId (MXX-X-XX). Also used as JWT user_id when minted. Legacy identifiers remain accepted.
           example: M7K2-9H3P-4WQ
         productId:
           type: string
@@ -1655,7 +1655,7 @@ components:
           type: string
         membershipId:
           type: string
-          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX).
+          description: Collaborator public code stored as membershipId (MXX-X-XX).
           example: M7K2-9H3P-4WQ
         roles:
           type: array
@@ -1735,7 +1735,7 @@ components:
           example: T7K-2-9H
         membershipId:
           type: string
-          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX). Legacy identifiers remain accepted.
+          description: Collaborator public code stored as membershipId (MXX-X-XX). Legacy identifiers remain accepted.
           example: M7K2-9H3P-4WQ
         role:
           type: string

@@ -47,7 +47,7 @@ class PersonProfileTest {
       identities = identities,
       memberships = memberships,
       roles = roles,
-      ids = MembershipIdGeneratorSpi { "M000-0000-001" },
+      ids = MembershipIdGeneratorSpi { "M00-0-01" },
       unitOfWork = DirectMembershipUnitOfWork(),
       invalidations = InMemoryAccessInvalidationOutbox(),
       invalidationIds = InvalidationIdGeneratorSpi { "inv-1" },

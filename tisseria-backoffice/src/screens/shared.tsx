@@ -9,7 +9,7 @@ import { ForbiddenError } from '@/src/iam/client';
 export type Resource<T> = { data: T | undefined; error: string; forbidden: boolean; loading: boolean; reload: () => void; set: (value: T) => void };
 
 export function useResource<T>(load: () => Promise<T>, deps: React.DependencyList, enabled = true): Resource<T> {
-  const { failure } = useConsole();
+  const { failure, tenant, productCode } = useConsole();
   const [data, setData] = React.useState<T | undefined>(undefined);
   const [error, setError] = React.useState('');
   const [forbidden, setForbidden] = React.useState(false);
@@ -19,9 +19,13 @@ export function useResource<T>(load: () => Promise<T>, deps: React.DependencyLis
   React.useEffect(() => {
     if (!enabled) {
       setLoading(false);
+      setData(undefined);
+      setError('');
+      setForbidden(false);
       return;
     }
     let alive = true;
+    setData(undefined);
     setLoading(true);
     setError('');
     setForbidden(false);
@@ -36,7 +40,7 @@ export function useResource<T>(load: () => Promise<T>, deps: React.DependencyLis
     return () => {
       alive = false;
     };
-  }, [...deps, enabled, attempt]);
+  }, [...deps, enabled, attempt, tenant, productCode]);
 
   return { data, error, forbidden, loading, reload: () => setAttempt((value) => value + 1), set: setData };
 }

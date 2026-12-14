@@ -165,12 +165,22 @@ export function TooltipProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Tooltip({ content, children, side = 'top' }: { content: React.ReactNode; children: React.ReactElement; side?: 'top' | 'right' | 'bottom' | 'left' }) {
+export function Tooltip({
+  content,
+  children,
+  side = 'top',
+  panel = false,
+}: {
+  content: React.ReactNode;
+  children: React.ReactElement;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  panel?: boolean;
+}) {
   return (
     <Tip.Root>
       <Tip.Trigger asChild>{children}</Tip.Trigger>
       <Tip.Portal>
-        <Tip.Content className="tooltip" side={side} sideOffset={6} collisionPadding={12}>
+        <Tip.Content className={panel ? 'tooltip tooltip-panel' : 'tooltip'} side={side} sideOffset={6} collisionPadding={12}>
           {content}
         </Tip.Content>
       </Tip.Portal>
@@ -180,7 +190,7 @@ export function Tooltip({ content, children, side = 'top' }: { content: React.Re
 
 export function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <Tooltip content={children}>
+    <Tooltip content={children} panel>
       <button type="button" className="info-tip" aria-label={label}>
         <Info aria-hidden="true" />
       </button>

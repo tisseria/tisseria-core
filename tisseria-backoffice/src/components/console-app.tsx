@@ -45,9 +45,7 @@ export function ConsoleApp() {
           />
         ) : (
           <ConsoleProvider token={session.token} onSignedOut={signedOut}>
-            <AppShell>
-              <ConsoleBody />
-            </AppShell>
+            <Workspace />
           </ConsoleProvider>
         )}
       </ToastProvider>
@@ -55,10 +53,20 @@ export function ConsoleApp() {
   );
 }
 
+function Workspace() {
+  const { tenant, productCode } = useConsole();
+  return (
+    <AppShell key={`${tenant}:${productCode}`}>
+      <ConsoleBody />
+    </AppShell>
+  );
+}
+
 function ConsoleBody() {
-  const { status, error, retry, user } = useConsole();
+  const { status, error, retry, user, tenant, productCode } = useConsole();
   const { t } = usePreferences();
   const pathname = usePathname() || '/';
+  const workspaceKey = `${tenant}:${productCode}`;
   if (status === 'loading') return <ContentSkeleton />;
   if (status === 'error') {
     return (
@@ -75,8 +83,8 @@ function ConsoleBody() {
       </Callout>
     );
   }
-  if (pathname === '/') return <PlatformHome username={displayName(user)} />;
-  return <ConsoleRoutes pathname={pathname === '/iam' ? '/' : pathname} />;
+  if (pathname === '/') return <PlatformHome key={workspaceKey} username={displayName(user)} />;
+  return <ConsoleRoutes key={workspaceKey} pathname={pathname === '/iam' ? '/' : pathname} />;
 }
 
 export function ContentSkeleton() {

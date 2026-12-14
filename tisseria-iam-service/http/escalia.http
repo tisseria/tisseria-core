@@ -33,10 +33,10 @@ Authorization: Bearer {{access_token}}
 X-Tisseria-Tenant-Id: {{tenant_id}}
 
 {
-  "username": "jeanppp.martin",
+  "username": "ultimate.martin",
   "firstName": "Jeanppp",
-  "lastName": "Martinppp",
-  "email": "jeanrpppp.martin@example.com",
+  "lastName": "ultimate",
+  "email": "ultimate.martin@example.com",
   "phoneNumber": "+15145551212",
   "roles": ["RRR"]
 }

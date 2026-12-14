@@ -3,7 +3,7 @@
 Memberships produit/tenant/personne. Strategies : Hexagonal, Validator, FluentCaseTest.
 
 
-Modéliser la relation **personne ↔ client (tenant) ↔ produit** : une **membership** unique par triplet `(externalId, tenantId, productId)` avec un ou plusieurs **rôles** nommés. L’identifiant interne porté partout (Effective Access, JWT interne `user_id`, API, code collaborateur console) est **`membershipId`**, un code public **`MXXX-XXXX-XXX`** (alphabet Crockford, sans I/L/O/U). **`externalId`** est le `sub` Cognito. Le **tenant** est l’identifiant technique (`tenantId`) au format **`TXX-X-XX`** pour les nouveaux clients ; **Customer** est le libellé console (MOD-01). Les identifiants historiques (`mbr-…`, `local`, `TXXX-XXXX-XXX`, `tnt-…`) restent acceptés.
+Modéliser la relation **personne ↔ client (tenant) ↔ produit** : une **membership** unique par triplet `(externalId, tenantId, productId)` avec un ou plusieurs **rôles** nommés. L’identifiant interne porté partout (Effective Access, JWT interne `user_id`, API, code collaborateur console) est **`membershipId`**, un code public **`MXX-X-XX`** (alphabet Crockford, sans I/L/O/U). **`externalId`** est le `sub` Cognito. Le **tenant** est l’identifiant technique (`tenantId`) au format **`TXX-X-XX`** pour les nouveaux clients ; **Customer** est le libellé console (MOD-01). Les identifiants historiques (`MXXX-XXXX-XXX`, `mbr-…`, `local`, `TXXX-XXXX-XXX`, `tnt-…`) restent acceptés.
 
 Un même tenant logique peut apparaître dans **plusieurs produits** via des associations distinctes, **sans duplication ni fusion automatique** des enregistrements.
 
@@ -13,7 +13,7 @@ Un même tenant logique peut apparaître dans **plusieurs produits** via des ass
 |---------|------|
 | Personne | Humain identifié par `externalId` (Cognito `sub`). Le document `membership` porte le nom d’usage, le prénom et le nom. L’e-mail et le téléphone restent dans Cognito. |
 | Customer / Tenant | Client dans un espace produit |
-| `membershipId` | Code collaborateur public `MXXX-XXXX-XXX` (principal) |
+| `membershipId` | Code collaborateur public `MXX-X-XX` (principal) |
 | `tenantId` | Code client public `TXXX-XXXX-XXX` |
 | `Membership` | Appartenance + rôles + état (actif, suspendu, retiré) |
 

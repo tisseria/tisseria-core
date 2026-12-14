@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   ConsoleAccessDeniedError,
   SessionExpiredError,
@@ -16,8 +17,9 @@ import {
   type AuthenticatedUser,
   type EffectiveAccessContext,
 } from '@/src/iam/client';
-import { usePreferences } from '@/src/ui';
+import { usePreferences, useToast } from '@/src/ui';
 import type { PermissionCode } from './permissions';
+import { consoleHomeForPath } from './iam-journey';
 
 export type ConsoleStatus = 'loading' | 'ready' | 'error';
 export type SignOutReason = '' | 'SESSION_EXPIRED' | 'CONSOLE_ACCESS_DENIED';
@@ -77,7 +79,24 @@ export function ConsoleProvider({
   const [error, setError] = React.useState('');
   const [attempt, setAttempt] = React.useState(0);
   const prefetched = React.useRef<EffectiveAccessContext | null>(null);
+  const pathname = usePathname() || '/';
+  const router = useRouter();
+  const toast = useToast();
   const { t } = usePreferences();
+
+  const resetAfterContextChange = React.useCallback(() => {
+    const home = consoleHomeForPath(pathname);
+    toast(
+      'success',
+      t(
+        'Contexte d’accès mis à jour. Retour à l’accueil de l’espace ouvert.',
+        'Access context updated. Returned to the open workspace home.',
+      ),
+    );
+    if (pathname !== home) {
+      router.replace(home);
+    }
+  }, [pathname, router, toast, t]);
 
   const failure = React.useCallback(
     (cause: unknown) => {
@@ -94,11 +113,12 @@ export function ConsoleProvider({
 
   React.useEffect(() => {
     setRecentTenants(readRecent());
+    setUser(null);
     void fetchMe(token, tenant).then(setUser).catch(() => setUser(null));
   }, [token, tenant, productCode]);
 
   React.useEffect(() => {
-    if (prefetched.current?.tenantId === tenant) {
+    if (prefetched.current?.tenantId === tenant && prefetched.current?.productId === productCode) {
       prefetched.current = null;
       setStatus('ready');
       setRecentTenants(remember(tenant));
@@ -118,6 +138,7 @@ export function ConsoleProvider({
         if (!alive) return;
         if (cause instanceof ConsoleAccessDeniedError) {
           if (tenant !== iamConfig().defaultTenantId) {
+            resetAfterContextChange();
             sessionStorage.removeItem(sessionKeys.tenant);
             setTenant(iamConfig().defaultTenantId);
             return;
@@ -133,7 +154,7 @@ export function ConsoleProvider({
     return () => {
       alive = false;
     };
-  }, [token, tenant, productCode, attempt, onSignedOut]);
+  }, [token, tenant, productCode, attempt, onSignedOut, resetAfterContextChange]);
 
   const switchSeat = React.useCallback(
     async (product: string, nextTenant: string) => {
@@ -141,36 +162,40 @@ export function ConsoleProvider({
       const value = nextTenant.trim();
       if (!code || !value) return;
       if (code === productCode && value === tenant) return;
-      const previous = selectedProductCode();
+      const previousProduct = selectedProductCode();
+      const previousTenant = sessionStorage.getItem(sessionKeys.tenant) ?? tenant;
       rememberProduct(code);
+      sessionStorage.setItem(sessionKeys.tenant, value);
       try {
-        const context = await fetchMyEffectiveAccess(token, value);
-        sessionStorage.setItem(sessionKeys.tenant, value);
+        const context = await fetchMyEffectiveAccess(token, value, code);
         prefetched.current = context;
+        setUser(null);
         setAccess(context);
         setTenant(value);
         setProductCode(code);
         setStatus('ready');
         setError('');
+        resetAfterContextChange();
       } catch (cause) {
-        rememberProduct(previous);
+        rememberProduct(previousProduct);
+        sessionStorage.setItem(sessionKeys.tenant, previousTenant);
         throw cause;
       }
     },
-    [productCode, tenant, token],
+    [productCode, tenant, token, resetAfterContextChange],
   );
 
   const switchProduct = React.useCallback(
     async (product: string) => {
       const code = product.trim().toLowerCase();
       if (!code || code === productCode) return;
-      let nextTenant = tenant;
-      if (user?.membershipId) {
-        const seats = await listMembershipSeats(token, tenant, user.membershipId).catch(() => null);
-        const seat = seats?.seats.find((item) => item.productId === code && item.state === 'ACTIVE');
-        if (seat) nextTenant = seat.tenantId;
-      }
-      await switchSeat(code, nextTenant);
+      const seats = user?.membershipId
+        ? await listMembershipSeats(token, tenant, user.membershipId).catch(() => null)
+        : null;
+      const active = (seats?.seats ?? []).filter((item) => item.productId === code && item.state === 'ACTIVE');
+      const seat = active.find((item) => item.tenantId === tenant) ?? active[0];
+      if (!seat) throw new ConsoleAccessDeniedError();
+      await switchSeat(code, seat.tenantId);
     },
     [productCode, switchSeat, tenant, token, user],
   );
@@ -180,13 +205,15 @@ export function ConsoleProvider({
       const value = next.trim();
       if (!value || value === tenant) return;
       // Validated before switching so an unknown client never empties the console.
-      const context = await fetchMyEffectiveAccess(token, value);
+      const context = await fetchMyEffectiveAccess(token, value, productCode);
       sessionStorage.setItem(sessionKeys.tenant, value);
       prefetched.current = context;
+      setUser(null);
       setAccess(context);
       setTenant(value);
+      resetAfterContextChange();
     },
-    [token, tenant],
+    [token, tenant, productCode, resetAfterContextChange],
   );
 
   const signOut = React.useCallback(async () => {

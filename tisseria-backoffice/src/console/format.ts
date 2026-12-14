@@ -34,11 +34,70 @@ export function originLabel(origin: Membership['origin'], t: T): string {
   return t('Attribution', 'Granted');
 }
 
-export function originHelp(t: T): string {
-  return t(
-    'Ouverture du client : cette personne a créé le client sur ce produit. Attribution : un administrateur a ajouté ce siège.',
-    'Client opening: this person created the client on this product. Granted: an administrator added this seat.',
-  );
+export function stateHelpItems(t: T): { label: string; meaning: string }[] {
+  return [
+    {
+      label: t('Invité', 'Invited'),
+      meaning: t(
+        'Le siège a été créé. La personne n’a pas encore terminé sa première connexion.',
+        'The seat was created. The person has not finished their first sign-in yet.',
+      ),
+    },
+    {
+      label: t('Activation en cours', 'Activation in progress'),
+      meaning: t(
+        'Une connexion a commencé ; mot de passe, e-mail ou MFA restent à confirmer.',
+        'A sign-in has started; password, email or MFA still need to be confirmed.',
+      ),
+    },
+    {
+      label: t('Active', 'Active'),
+      meaning: t(
+        'La personne peut utiliser le produit sur ce client.',
+        'The person can use the product on this client.',
+      ),
+    },
+    {
+      label: t('Suspendue', 'Suspended'),
+      meaning: t(
+        'L’accès est bloqué. Les rôles sont conservés pour une réactivation.',
+        'Access is blocked. Roles are kept for reactivation.',
+      ),
+    },
+    {
+      label: t('Retirée', 'Removed'),
+      meaning: t(
+        'Le siège n’existe plus sur ce client.',
+        'The seat no longer exists on this client.',
+      ),
+    },
+  ];
+}
+
+export function originHelpItems(t: T): { label: string; meaning: string }[] {
+  return [
+    {
+      label: t('Ouverture du client', 'Client opening'),
+      meaning: t(
+        'Cette personne a créé le client sur ce produit.',
+        'This person created the client on this product.',
+      ),
+    },
+    {
+      label: t('Attribution', 'Granted'),
+      meaning: t(
+        'Un administrateur a ajouté ce siège sur le produit.',
+        'An administrator added this seat on the product.',
+      ),
+    },
+    {
+      label: t('Accès plateforme', 'Platform access'),
+      meaning: t(
+        'Siège posé par la console Tisseria, hors de l’annuaire du produit.',
+        'Seat created by the Tisseria console, outside the product directory.',
+      ),
+    },
+  ];
 }
 
 const EMAIL = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
@@ -68,7 +127,10 @@ export function phoneFieldError(value: string, t: T): string {
   if (!value.trim()) return '';
   return normalizePhone(value)
     ? ''
-    : t('Indiquez un numéro valide, par exemple +1 438 111 1111.', 'Enter a valid number, for example +1 438 111 1111.');
+    : t(
+        'Indiquez un numéro valide, par exemple +1 514 555-1212 ou 514 555-1212.',
+        'Enter a valid number, for example +1 514 555-1212 or 514 555-1212.',
+      );
 }
 
 export function passwordFieldError(value: string, t: T): string {
@@ -101,7 +163,10 @@ export function roleCodeError(value: string, t: T): string {
   return '';
 }
 
-/** Empty stays empty. A 10-digit North American number becomes +1. +4381111111 is rejected. */
+/**
+ * Empty stays empty. Canada/US: 10 digits, 1 + 10 digits, or + and 10 digits (area code
+ * written as a country code) become +1. Other values must already be E.164.
+ */
 export function normalizePhone(value: string): string | null {
   const raw = value.trim();
   if (!raw) return null;
@@ -109,8 +174,8 @@ export function normalizePhone(value: string): string | null {
   if ((compact.match(/\+/g) ?? []).length > 1 || (compact.includes('+') && !compact.startsWith('+'))) return null;
   const digits = compact.replace(/\D/g, '');
   let body: string | null = null;
-  if (compact.startsWith('+') && digits.length === 10 && digits[0] >= '2' && digits[0] <= '9') return null;
-  if (compact.startsWith('+')) body = digits;
+  if (compact.startsWith('+') && digits.length === 10 && digits[0] >= '2' && digits[0] <= '9') body = `1${digits}`;
+  else if (compact.startsWith('+')) body = digits;
   else if (digits.length === 10 && digits[0] >= '2' && digits[0] <= '9') body = `1${digits}`;
   else if (digits.length === 11 && digits[0] === '1' && digits[1] >= '2' && digits[1] <= '9') body = digits;
   if (!body || body.length < 8 || body.length > 15 || body[0] < '1' || body[0] > '9') return null;
@@ -118,22 +183,20 @@ export function normalizePhone(value: string): string | null {
   return `+${body}`;
 }
 
+/** Display and edit the same NANP shape: +1 514 555-1212. */
 export function formatPhone(value: string | null | undefined): string {
   const stored = value?.trim() ?? '';
   if (!stored) return '';
-  const canonical = normalizePhone(stored) ?? northAmericanMissingCountry(stored);
+  const canonical = normalizePhone(stored);
   if (!canonical) return stored;
   const nanp = canonical.match(/^\+1(\d{3})(\d{3})(\d{4})$/);
-  if (nanp) return `+1 ${nanp[1]} ${nanp[2]} ${nanp[3]}`;
+  if (nanp) return `+1 ${nanp[1]} ${nanp[2]}-${nanp[3]}`;
   return canonical;
 }
 
-/** +4381111111 is a North American number written without the country code 1. */
-function northAmericanMissingCountry(value: string): string | null {
-  const compact = value.replace(/[^\d+]/g, '');
-  const digits = compact.replace(/\D/g, '');
-  if (!compact.startsWith('+') || digits.length !== 10 || digits[0] < '2' || digits[0] > '9') return null;
-  return `+1${digits}`;
+/** Keep a complete number formatted while typing; leave incomplete input as typed. */
+export function phoneInputValue(value: string): string {
+  return normalizePhone(value) ? formatPhone(value) : value;
 }
 
 export function restrictionLabel(reason: string, t: T): string {

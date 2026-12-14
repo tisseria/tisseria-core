@@ -87,7 +87,7 @@ components:
           example: T7K-2-9H
         membershipId:
           type: string
-          description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX).
+          description: Collaborator public code stored as membershipId (MXX-X-XX).
           example: M7K2-9H3P-4WQ
         role:
           type: string

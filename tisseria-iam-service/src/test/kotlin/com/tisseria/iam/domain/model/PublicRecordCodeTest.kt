@@ -7,25 +7,26 @@ import org.junit.jupiter.api.Test
 
 class PublicRecordCodeTest {
   @Test
-  fun `formats a membership as 3-4-3 and a tenant as TXX-X-XX`() {
-    assertThat(PublicRecordCode.membership("7K29H3P4WQ")).isEqualTo("M7K2-9H3P-4WQ")
+  fun `formats a membership as MXX-X-XX and a tenant as TXX-X-XX`() {
+    assertThat(PublicRecordCode.membership("7K29H")).isEqualTo("M7K-2-9H")
     assertThat(PublicRecordCode.tenant("7K29H")).isEqualTo("T7K-2-9H")
-    assertThat(PublicRecordCode.isMembership("M7K2-9H3P-4WQ")).isTrue()
+    assertThat(PublicRecordCode.isMembership("M7K-2-9H")).isTrue()
+    assertThat(PublicRecordCode.isMembership("M7K2-9H3P-4WQ")).isFalse()
     assertThat(PublicRecordCode.isTenant("T7K-2-9H")).isTrue()
     assertThat(PublicRecordCode.isTenant("T3NP-4WQ7-K2H")).isFalse()
   }
 
   @Test
   fun `rejects ambiguous letters and wrong prefixes`() {
-    assertThat(PublicRecordCode.isMembership("M7K2-9H3P-4WI")).isFalse()
-    assertThat(PublicRecordCode.isMembership("T7K2-9H3P-4WQ")).isFalse()
-    assertThat(PublicRecordCode.isTenant("M3NP-4WQ7-K2H")).isFalse()
-    assertThatThrownBy { PublicRecordCode.membership("7K29H3P4WI") }.isInstanceOf(IllegalArgumentException::class.java)
+    assertThat(PublicRecordCode.isMembership("M7K-2-9I")).isFalse()
+    assertThat(PublicRecordCode.isMembership("T7K-2-9H")).isFalse()
+    assertThat(PublicRecordCode.isTenant("M7K-2-9H")).isFalse()
+    assertThatThrownBy { PublicRecordCode.membership("7K29I") }.isInstanceOf(IllegalArgumentException::class.java)
   }
 
   @Test
   fun `encodes a sequence as a stable public code`() {
-    assertThat(PublicRecordCode.fromIndex('M', 1)).isEqualTo("M000-0000-001")
+    assertThat(PublicRecordCode.fromIndex('M', 1)).isEqualTo("M00-0-01")
     assertThat(PublicRecordCode.fromIndex('T', 32)).isEqualTo("T00-0-10")
   }
 
