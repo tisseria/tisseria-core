@@ -74,6 +74,12 @@ MOD-01, MEM-02, AC-18, AC-19.
 - Suspension invalide contexte ; retrait produit A laisse produit B intact.
 - Protection dernier propriétaire.
 
+## Passerelle et routes produit
+
+- Sur `/api/**`, le client actif vient de `X-Tisseria-Tenant-Id` vérifié, ou du seul siège actif sans en-tête.
+- `GET /internal/v1/identities/resolve` renvoie `tenantId` quand une seule adhésion active existe sur le produit.
+- Les routes métier du backend produit ne portent pas le client ; `tenant_id` et `user_id` sont signés dans le JWT interne.
+
 ## Références
 
 `provisioning`, `roles-governance`, `invitations-seat-quota`, `access-invalidation-outbox`
