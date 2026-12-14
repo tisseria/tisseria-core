@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useConsole } from '@/src/console/context';
 import { canAdministerGrants } from '@/src/console/iam-journey';
+import { formatLabel, membershipInitials, stateLabel } from '@/src/console/format';
 import { perm } from '@/src/console/permissions';
 import {
   getCollaboratorProductAccess,
@@ -32,13 +33,16 @@ import {
   Menu,
   MenuContent,
   MenuItem,
+  MenuLabel,
   MenuTrigger,
+  Metric,
+  Metrics,
   PageHeader,
+  PersonCell,
   SkeletonBlock,
   usePreferences,
   useToast,
 } from '@/src/ui';
-import { stateLabel } from '@/src/console/format';
 import { LoadError, useResource } from './shared';
 
 function collaboratorDisplayName(member: Membership): string {
@@ -47,23 +51,6 @@ function collaboratorDisplayName(member: Membership): string {
   if (member.username) return member.username;
   if (member.email) return member.email;
   return member.externalId;
-}
-
-function collaboratorInitials(member: Membership): string {
-  const parts = [member.firstName, member.lastName].filter(Boolean).map((s) => s!.trim());
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  const label = collaboratorDisplayName(member);
-  const words = label.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
-  return label.slice(0, 2).toUpperCase();
-}
-
-function formatTenantName(tenantId: string): string {
-  return tenantId
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
 }
 
 function ProductIcon({ productId }: { productId: string }) {
@@ -89,7 +76,7 @@ export function ProductAccessScreen() {
                 <Link href="/access">{t('Voir mon accès', 'View my access')}</Link>
               </Button>
               <Button asChild variant="outline">
-                <Link href="/iam">{t('Accueil IAM', 'IAM home')}</Link>
+                <Link href="/iam">{t('Accueil', 'Home')}</Link>
               </Button>
             </>
           }
@@ -107,14 +94,14 @@ export function ProductAccessScreen() {
     <>
       <PageHeader
         crumbs={[
-          { label: 'IAM', href: '/iam' },
+          { label: t('Accueil', 'Home'), href: '/iam' },
           { label: t('Accès', 'Access'), href: '/access' },
           { label: title },
         ]}
         title={title}
         lead={t(
-          'Administrez les accès et les rôles de vos collaborateurs.',
-          'Manage your collaborators’ product access and contextual roles.',
+          'Accès et rôles de vos collaborateurs, produit par produit.',
+          'Collaborator access and roles, product by product.',
         )}
       />
       <CollaboratorAccessWorkspace key={JSON.stringify([token, tenant, productCode])} />
@@ -263,56 +250,56 @@ function CollaboratorAccessWorkspace() {
   return (
     <div className="pa-stack">
       <section className="panel pa-collab-card" aria-label={t('Collaborateur', 'Collaborator')}>
-        <div>
-          <label className="pa-collab-label" htmlFor="pa-collaborator-select">
-            {t('Collaborateur', 'Collaborator')}
-          </label>
-          <select
-            id="pa-collaborator-select"
-            className="pa-collab-select"
-            value={selectedSubject}
-            onChange={(event) => setSelectedSubject(event.target.value)}
-          >
-            {collaborators.map((member) => (
-              <option key={member.externalId} value={member.externalId}>
-                {collaboratorDisplayName(member)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {selectedMember && (
-          <div className="pa-collab-row">
-            <span className="pa-avatar" aria-hidden="true">
-              {collaboratorInitials(selectedMember)}
-            </span>
-            <div className="pa-collab-meta">
-              <div className="pa-collab-name">{collaboratorDisplayName(selectedMember)}</div>
-              <div className="pa-collab-sub">
-                {selectedMember.email ?? t('Collaborateur Tisseria', 'Tisseria collaborator')}
-              </div>
+        <div className="pa-collab-head">
+          {selectedMember ? (
+            <div className="pa-collab-row">
+              {collaborators.length > 1 ? (
+                <Menu>
+                  <MenuTrigger asChild>
+                    <button type="button" className="pa-collab-switch" aria-label={t('Changer de collaborateur', 'Change collaborator')}>
+                      <PersonCell
+                        initials={membershipInitials(selectedMember)}
+                        name={collaboratorDisplayName(selectedMember)}
+                        hint={selectedMember.email ?? t('Changer de collaborateur', 'Change collaborator')}
+                      />
+                      <ChevronDown size={16} aria-hidden="true" />
+                    </button>
+                  </MenuTrigger>
+                  <MenuContent align="start" className="pa-collab-menu">
+                    <MenuLabel>{t('Collaborateur', 'Collaborator')}</MenuLabel>
+                    {collaborators.map((member) => (
+                      <MenuItem
+                        key={member.externalId}
+                        hint={member.email ?? stateLabel(member.state, t).label}
+                        onSelect={() => setSelectedSubject(member.externalId)}
+                      >
+                        {collaboratorDisplayName(member)}
+                        {member.externalId === selectedSubject ? <Check size={14} aria-hidden="true" /> : null}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+              ) : (
+                <PersonCell
+                  initials={membershipInitials(selectedMember)}
+                  name={collaboratorDisplayName(selectedMember)}
+                  hint={selectedMember.email ?? t('Collaborateur de ce client', 'Collaborator on this customer')}
+                />
+              )}
+              <Badge tone={stateLabel(selectedMember.state, t).tone} dot>
+                {stateLabel(selectedMember.state, t).label}
+              </Badge>
             </div>
-            {(() => {
-              const badge = stateLabel(selectedMember.state, t);
-              return <Badge tone={badge.tone}>{badge.label}</Badge>;
-            })()}
-          </div>
-        )}
-
-        <div className="pa-kpis">
-          <div>
-            <div className="pa-kpi-label">{t('Produits accessibles', 'Accessible products')}</div>
-            <div className="pa-kpi-value">{summary.accessibleProducts}</div>
-          </div>
-          <div>
-            <div className="pa-kpi-label">{t('Clients autorisés', 'Authorized customers')}</div>
-            <div className="pa-kpi-value">{summary.authorizedTenants}</div>
-          </div>
-          <div>
-            <div className="pa-kpi-label">{t('Rôles attribués', 'Assigned roles')}</div>
-            <div className="pa-kpi-value">{summary.assignedRoles}</div>
-          </div>
+          ) : (
+            <span />
+          )}
         </div>
+
+        <Metrics>
+          <Metric label={t('Produits accessibles', 'Accessible products')}>{summary.accessibleProducts}</Metric>
+          <Metric label={t('Clients autorisés', 'Authorized customers')}>{summary.authorizedTenants}</Metric>
+          <Metric label={t('Rôles attribués', 'Assigned roles')}>{summary.assignedRoles}</Metric>
+        </Metrics>
       </section>
 
       {accessResource.loading && !matrix ? (
@@ -369,15 +356,20 @@ function ProductAccessCard({
         <span className="pa-product-icon" aria-hidden="true">
           <ProductIcon productId={product.productId} />
         </span>
-        <div>
+        <div className="pa-product-copy">
           <div className="pa-product-title">{product.displayName}</div>
           <div className="pa-product-sub">
-            {t(
-              `${product.accessibleTenantCount} sur ${product.totalTenantCount} clients autorisés`,
-              `${product.accessibleTenantCount} of ${product.totalTenantCount} customers authorized`,
-            )}
+            {product.totalTenantCount === 0
+              ? t('Aucun client configuré', 'No customer configured')
+              : t(
+                  `${product.accessibleTenantCount} sur ${product.totalTenantCount} clients autorisés`,
+                  `${product.accessibleTenantCount} of ${product.totalTenantCount} customers authorized`,
+                )}
           </div>
         </div>
+        <span className={`count${product.accessibleTenantCount > 0 ? ' emphasis' : ''}`}>
+          {product.accessibleTenantCount}/{product.totalTenantCount}
+        </span>
         <ChevronDown
           size={18}
           className={`pa-product-chev${open ? ' open' : ''}`}
@@ -388,9 +380,12 @@ function ProductAccessCard({
       {open && (
         <div className="pa-product-body">
           {product.tenants.length === 0 ? (
-            <p className="muted" style={{ padding: '12px 8px', margin: 0 }}>
-              {t('Aucun client configuré pour ce produit.', 'No customers configured for this product.')}
-            </p>
+            <div className="empty-inline">
+              <FileText aria-hidden="true" />
+              <p className="muted" style={{ margin: 0 }}>
+                {t('Aucun client configuré pour ce produit.', 'No customers configured for this product.')}
+              </p>
+            </div>
           ) : (
             <div className="tablewrap">
               <table className="pa-table">
@@ -436,8 +431,21 @@ function TenantAccessRow({
   onUpdate: (tenantId: string, enabled: boolean, roles: string[]) => void;
 }) {
   const { t } = usePreferences();
-  const remainingRoles = product.availableRoles.filter((r) => !row.roles.includes(r.code));
-  const tenantDisplay = formatTenantName(row.tenantId);
+  const savedRoles = row.roles.join('\u0000');
+  const [draftEnabled, setDraftEnabled] = React.useState(row.enabled);
+  const [draftRoles, setDraftRoles] = React.useState(row.roles);
+  React.useEffect(() => {
+    setDraftEnabled(row.enabled);
+    setDraftRoles(savedRoles ? savedRoles.split('\u0000') : []);
+  }, [row.enabled, savedRoles]);
+
+  const remainingRoles = product.availableRoles.filter((role) => !draftRoles.includes(role.code));
+  const tenantDisplay = formatLabel(row.tenantId);
+  const sameRoles = draftRoles.length === row.roles.length && draftRoles.every((code) => row.roles.includes(code));
+  const dirty = draftEnabled !== row.enabled || !sameRoles;
+  const missingRole = draftEnabled && draftRoles.length === 0;
+  const canCommit = dirty && !missingRole;
+  const commitLabel = !draftEnabled ? t('Retirer', 'Remove') : row.enabled ? t('Valider', 'Confirm') : t('Ajouter', 'Add');
 
   return (
     <tr>
@@ -450,23 +458,23 @@ function TenantAccessRow({
       <td>
         <button
           type="button"
-          className={`pa-toggle${row.enabled ? ' on' : ''}`}
-          aria-pressed={row.enabled}
+          className={`pa-toggle${draftEnabled ? ' on' : ''}`}
+          aria-pressed={draftEnabled}
           aria-label={
-            row.enabled
+            draftEnabled
               ? t(`Retirer l’accès à ${tenantDisplay}`, `Revoke access to ${tenantDisplay}`)
-              : t(`Autoriser l’accès à ${tenantDisplay}`, `Grant access to ${tenantDisplay}`)
+              : t(`Préparer l’accès à ${tenantDisplay}`, `Prepare access to ${tenantDisplay}`)
           }
           disabled={busy}
-          onClick={() => onUpdate(row.tenantId, !row.enabled, row.enabled ? [] : row.roles)}
+          onClick={() => setDraftEnabled((current) => !current)}
         >
-          {row.enabled && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+          {draftEnabled && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
         </button>
       </td>
       <td>
-        {row.enabled ? (
+        {draftEnabled ? (
           <div className="pa-roles-cell">
-            {row.roles.map((code) => {
+            {draftRoles.map((code) => {
               const label = roleLabelByCode.get(code) ?? code;
               return (
                 <span key={code} className="pa-role-chip">
@@ -476,13 +484,7 @@ function TenantAccessRow({
                     className="pa-role-remove"
                     disabled={busy}
                     aria-label={t(`Retirer le rôle ${label}`, `Remove role ${label}`)}
-                    onClick={() =>
-                      onUpdate(
-                        row.tenantId,
-                        true,
-                        row.roles.filter((item) => item !== code),
-                      )
-                    }
+                    onClick={() => setDraftRoles((current) => current.filter((item) => item !== code))}
                   >
                     <X size={12} strokeWidth={2.25} aria-hidden="true" />
                   </button>
@@ -507,7 +509,7 @@ function TenantAccessRow({
                   {remainingRoles.map((role) => (
                     <MenuItem
                       key={role.code}
-                      onSelect={() => onUpdate(row.tenantId, true, [...row.roles, role.code])}
+                      onSelect={() => setDraftRoles((current) => [...current, role.code])}
                     >
                       {role.name}
                     </MenuItem>
@@ -515,9 +517,32 @@ function TenantAccessRow({
                 </MenuContent>
               </Menu>
             )}
+            {(dirty || missingRole) && (
+              <button
+                type="button"
+                className="pa-commit"
+                disabled={busy || !canCommit}
+                onClick={() => onUpdate(row.tenantId, true, draftRoles)}
+              >
+                {commitLabel}
+              </button>
+            )}
+            {missingRole && <span className="pa-no-access">{t('Au moins un rôle.', 'At least one role.')}</span>}
           </div>
         ) : (
-          <span className="pa-no-access">{t('Aucun accès', 'No access')}</span>
+          <div className="pa-roles-cell">
+            <span className="pa-no-access">{t('Aucun accès', 'No access')}</span>
+            {row.enabled && (
+              <button
+                type="button"
+                className="pa-commit"
+                disabled={busy || !canCommit}
+                onClick={() => onUpdate(row.tenantId, false, [])}
+              >
+                {commitLabel}
+              </button>
+            )}
+          </div>
         )}
       </td>
     </tr>

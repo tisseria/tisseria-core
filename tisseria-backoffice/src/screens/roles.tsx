@@ -14,6 +14,8 @@ import {
   FormField,
   Input,
   MenuItem,
+  Metric,
+  Metrics,
   PageHeader,
   RowActions,
   SearchInput,
@@ -31,6 +33,7 @@ import { useConsole } from '@/src/console/context';
 import { docUrl, guides } from '@/src/console/docs';
 import { perm } from '@/src/console/permissions';
 import { createRole, fetchProductCatalog, getRole, listRoles, replaceRole } from '@/src/iam/client';
+import { revealError, roleCodeError } from '@/src/console/format';
 import { LoadError, Restricted, deniedHint, useResource } from './shared';
 import { PermissionTree, catalogWithUnknown } from './permission-tree';
 
@@ -55,8 +58,8 @@ export function RolesScreen() {
       crumbs={[{ label: t('Accès', 'Access') }, { label: t('Rôles', 'Roles') }]}
       title={t('Rôles', 'Roles')}
       lead={t(
-        `Ensembles de permissions du catalogue ${productCode}, attribués aux identités. Les rôles sont définis pour le produit.`,
-        `Sets of ${productCode} catalog permissions, assigned to identities. Roles are defined for the product.`,
+        `Ensembles de permissions du catalogue ${productCode}, attribués aux identités.`,
+        `Sets of ${productCode} catalog permissions, assigned to identities.`,
       )}
       guides={roleGuides(en)}
     />
@@ -72,10 +75,26 @@ export function RolesScreen() {
   }
 
   const create = can(perm.rolesCreate);
+  const allRoles = roles.data ?? [];
 
   return (
     <>
       {header}
+      {!roles.loading && !roles.error && allRoles.length > 0 && (
+        <div className="screen-metrics">
+          <Metrics>
+            <Metric label={t('Rôles', 'Roles')} hint={query ? t(`${filtered.length} affiché(s)`, `${filtered.length} shown`) : undefined}>
+              {allRoles.length}
+            </Metric>
+            <Metric label={t('Produit', 'Product')} text>
+              {productCode}
+            </Metric>
+            <Metric label={t('Client', 'Client')} text>
+              {tenant}
+            </Metric>
+          </Metrics>
+        </div>
+      )}
       <div className="toolbar">
         {create ? (
           <Button asChild>
@@ -145,8 +164,14 @@ export function RolesScreen() {
                             <span className="muted mono">{role.code}</span>
                           </span>
                         </td>
-                        <td className="muted">{role.description || '—'}</td>
-                        <td>{role.permissionCount}</td>
+                        <td className="muted">
+                          <span className="cell-clip" title={role.description || undefined}>
+                            {role.description || '—'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`count${role.permissionCount > 0 ? ' emphasis' : ''}`}>{role.permissionCount}</span>
+                        </td>
                         <td className="actions">
                           <RowActions label={t(`Actions pour ${role.name}`, `Actions for ${role.name}`)}>
                             <MenuItem asChild icon={Pencil}>
@@ -168,8 +193,6 @@ export function RolesScreen() {
   );
 }
 
-const codePattern = /^\S+$/;
-
 export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
   const { t, en } = usePreferences();
   const router = useRouter();
@@ -179,12 +202,13 @@ export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
   const editable = creating ? can(perm.rolesCreate) : can(perm.rolesEdit);
   const allowed = can(perm.rolesRead);
   const role = useResource(() => getRole(token, tenant, roleCode ?? ''), [token, tenant, roleCode], allowed && !creating);
-  const catalog = useResource(() => fetchProductCatalog(token), [token], allowed);
+  const catalog = useResource(() => fetchProductCatalog(token, productCode), [token, productCode], allowed);
   const [code, setCode] = React.useState('');
   const [name, setName] = React.useState('');
   const [description, setDescription] = React.useState('');
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
+  const [attempted, setAttempted] = React.useState(false);
   const [error, setError] = React.useState('');
 
   React.useEffect(() => {
@@ -194,8 +218,10 @@ export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
     setSelected(new Set(role.data.permissions.map((permission) => permission.code)));
   }, [role.data]);
 
-  const codeValid = !creating || codePattern.test(code);
-  const valid = codeValid && name.trim().length > 0 && selected.size > 0;
+  const codeError = creating ? roleCodeError(code, t) : '';
+  const nameError = name.trim() ? '' : t('Indiquez le nom du rôle.', 'Enter the role name.');
+  const permissionError = selected.size > 0 ? '' : t('Choisissez au moins une permission.', 'Choose at least one permission.');
+  const valid = !codeError && !nameError && !permissionError;
   const title = creating ? t('Créer un rôle', 'Create a role') : role.data?.name ?? roleCode ?? '';
   const invalidationDoc = docUrl('invalidation', en);
 
@@ -248,6 +274,7 @@ export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
         className="layout-aside"
         onSubmit={(event) => {
           event.preventDefault();
+          setAttempted(true);
           if (!valid || !editable) return;
           setBusy(true);
           setError('');
@@ -293,13 +320,13 @@ export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
                   label={t('Code', 'Code')}
                   htmlFor="role-code"
                   help={t('Identifiant stable du rôle, sans espace ; il ne peut plus être modifié. Exemple : MANAGER.', 'Stable role identifier, without spaces; it cannot be changed later. Example: MANAGER.')}
-                  error={code && !codeValid ? t('Le code ne doit pas contenir d’espace.', 'The code must not contain spaces.') : undefined}
+                  error={revealError(attempted, code, codeError)}
                 >
-                  <Input id="role-code" className="mono" value={code} onChange={(event) => setCode(event.target.value)} required aria-describedby="role-code-help" autoComplete="off" spellCheck={false} />
+                  <Input id="role-code" className="mono" value={code} onChange={(event) => setCode(event.target.value)} required aria-describedby="role-code-help" aria-invalid={revealError(attempted, code, codeError) ? true : undefined} autoComplete="off" spellCheck={false} />
                 </FormField>
               )}
-              <FormField label={t('Nom', 'Name')} htmlFor="role-name">
-                <Input id="role-name" value={name} onChange={(event) => setName(event.target.value)} required disabled={!editable} />
+              <FormField label={t('Nom', 'Name')} htmlFor="role-name" error={revealError(attempted, name, nameError)}>
+                <Input id="role-name" value={name} onChange={(event) => setName(event.target.value)} required disabled={!editable} aria-invalid={revealError(attempted, name, nameError) ? true : undefined} />
               </FormField>
               <FormField label={t('Description', 'Description')} htmlFor="role-description" optional={t('facultatif', 'optional')}>
                 <Textarea id="role-description" value={description} onChange={(event) => setDescription(event.target.value)} disabled={!editable} rows={2} />
@@ -314,11 +341,16 @@ export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
             )}
           >
             <PermissionTree permissions={permissions} selected={selected} onChange={editable ? setSelected : undefined} />
+            {attempted && permissionError && (
+              <p className="form-error" role="alert">
+                {permissionError}
+              </p>
+            )}
           </Section>
           {error && <Callout tone="danger">{error}</Callout>}
           {editable && (
             <FormActions>
-              <Button type="submit" disabled={!valid || busy}>
+              <Button type="submit" disabled={busy}>
                 {creating ? t('Créer le rôle', 'Create role') : t('Enregistrer', 'Save')}
               </Button>
               <Button asChild variant="outline">
@@ -330,7 +362,7 @@ export function RoleEditorScreen({ roleCode }: { roleCode: string | null }) {
         <aside>
           <Section title={t('Récapitulatif', 'Summary')}>
             <dl className="facts" style={{ gridTemplateColumns: '1fr' }}>
-              {creating && <Fact label={t('Code', 'Code')}>{code && codeValid ? <span className="mono">{code}</span> : <Badge tone="warning">{t('Incomplet', 'Incomplete')}</Badge>}</Fact>}
+              {creating && <Fact label={t('Code', 'Code')}>{code && !codeError ? <span className="mono">{code.trim()}</span> : <Badge tone="warning">{t('Incomplet', 'Incomplete')}</Badge>}</Fact>}
               <Fact label={t('Nom', 'Name')}>{name.trim() || <Badge tone="warning">{t('Incomplet', 'Incomplete')}</Badge>}</Fact>
               <Fact label={t('Description', 'Description')}>{description.trim() || <Badge>{t('Facultatif', 'Optional')}</Badge>}</Fact>
               <Fact label={t('Permissions', 'Permissions')}>

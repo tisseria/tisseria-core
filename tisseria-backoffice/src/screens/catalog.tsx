@@ -11,7 +11,7 @@ import { PermissionTree, buildTree } from './permission-tree';
 export function CatalogScreen() {
   const { t, en } = usePreferences();
   const { token, productCode } = useConsole();
-  const catalog = useResource(() => fetchProductCatalog(token), [token]);
+  const catalog = useResource(() => fetchProductCatalog(token, productCode), [token, productCode]);
   const permissions = catalog.data?.permissions ?? [];
   const all = React.useMemo(() => new Set(permissions.map((permission) => permission.code)), [permissions]);
   const tree = React.useMemo(() => buildTree(permissions), [permissions]);

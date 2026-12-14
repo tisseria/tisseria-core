@@ -44,5 +44,6 @@ export function Provider({ children }: { children: React.ReactNode }) {
 
 export function usePreferences() {
   const context = React.useContext(Context);
-  return { ...context, t: (fr: string, en: string) => (context.en ? en : fr) };
+  const t = React.useCallback((fr: string, en: string) => (context.en ? en : fr), [context.en]);
+  return React.useMemo(() => ({ ...context, t }), [context, t]);
 }

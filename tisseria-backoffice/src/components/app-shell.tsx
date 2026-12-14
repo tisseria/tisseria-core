@@ -26,11 +26,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Button, Callout, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Tooltip, preferenceKeys, usePreferences } from '@/src/ui';
+import { Button, Callout, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tooltip, preferenceKeys, usePreferences } from '@/src/ui';
 import { displayName, initials, useConsole } from '@/src/console/context';
 import { perm, type PermissionCode } from '@/src/console/permissions';
 import { docUrl } from '@/src/console/docs';
-import { ConsoleAccessDeniedError, listRegisteredProducts } from '@/src/iam/client';
+import { ConsoleAccessDeniedError, listMembershipSeats } from '@/src/iam/client';
 import { useResource } from '@/src/screens/shared';
 import { activeService, ServicePicker } from './services';
 
@@ -51,8 +51,8 @@ export const navigation: NavGroup[] = [
     en: 'Overview',
     items: [{
       href: '/iam',
-      fr: 'Accueil IAM',
-      en: 'IAM home',
+      fr: 'Accueil',
+      en: 'Home',
       icon: LayoutDashboard,
       match: (path) => path === '/iam',
     }],
@@ -119,11 +119,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/';
   const service = activeService(pathname);
   const { t, en, dark, toggleTheme, toggleLanguage } = usePreferences();
-  const { user, signOut } = useConsole();
+  const { user, signOut, tenant } = useConsole();
   const [navOpen, setNavOpen] = React.useState(false);
   const [collapsed, toggleCollapsed] = useCollapsed();
   const developers = docUrl('home', en);
   const name = displayName(user);
+  const email = user?.email?.trim() || '';
+  const accountLabel = name || email || t('Compte connecté', 'Signed-in account');
 
   React.useEffect(() => setNavOpen(false), [pathname]);
   React.useEffect(() => {
@@ -150,8 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link className="brand-mark" href="/" aria-label={t('Tisseria, accueil de la console', 'Tisseria, console home')}>
           <img src="/logo-light.svg" alt="Tisseria" />
         </Link>
-        <span className="universe-chip">CONSOLE_</span>
-        <ServicePicker active={service?.name} />
+        <ServicePicker />
         {service && <ContextSwitcher />}
         <div className="grow" />
         {developers && (
@@ -172,17 +173,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <MenuTrigger asChild>
             <button className="mast-btn" type="button" aria-label={t('Menu du compte', 'Account menu')}>
               <span className="avatar" aria-hidden="true">
-                {initials(name)}
+                {initials(accountLabel)}
               </span>
               <ChevronDown className="mast-caret" aria-hidden="true" />
             </button>
           </MenuTrigger>
-          <MenuContent>
-            <div className="menu-head">
-              <strong>{name || t('Compte connecté', 'Signed-in account')}</strong>
-              {user?.email && user.email !== name && <span className="muted">{user.email}</span>}
+          <MenuContent className="acct-panel">
+            <div className="acct-head">
+              <span className="avatar acct-avatar" aria-hidden="true">
+                {initials(accountLabel)}
+              </span>
+              <div className="acct-copy">
+                <strong>{accountLabel}</strong>
+                {email && email !== accountLabel && <span className="muted">{email}</span>}
+                {user?.productCode && (
+                  <span className="muted">{[user.productCode, tenant].filter(Boolean).join(' · ')}</span>
+                )}
+              </div>
             </div>
-            <MenuSeparator />
             <MenuItem asChild icon={UserRoundCheck}>
               <Link href="/access">{t('Mon accès', 'My access')}</Link>
             </MenuItem>
@@ -200,7 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </MenuItem>
             )}
             <MenuSeparator />
-            <MenuItem icon={LogOut} onSelect={() => void signOut()}>
+            <MenuItem danger icon={LogOut} onSelect={() => void signOut()}>
               {t('Se déconnecter', 'Sign out')}
             </MenuItem>
           </MenuContent>
@@ -275,21 +283,30 @@ export function SideNav({ pathname, collapsed = false, groups = navigation }: { 
 }
 
 function ContextSwitcher() {
-  const { t, en } = usePreferences();
-  const { token, productCode, tenant, recentTenants, switchTenant, failure } = useConsole();
+  const { t } = usePreferences();
+  const { token, productCode, tenant, user, switchSeat, switchProduct, failure } = useConsole();
   const [open, setOpen] = React.useState(false);
   const [value, setValue] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
-  const [query, setQuery] = React.useState('');
-  const products = useResource(() => listRegisteredProducts(token), [token], open);
-  const productDoc = docUrl('registerProduct', en);
+  const membershipId = user?.membershipId?.trim() ?? '';
+  const seats = useResource(
+    () => listMembershipSeats(token, tenant, membershipId),
+    [token, tenant, membershipId],
+    open && membershipId.length > 0,
+  );
+  const activeSeats = (seats.data?.seats ?? []).filter((seat) => seat.state === 'ACTIVE');
+  const accessible = Array.from(new Set(activeSeats.map((seat) => seat.productId)));
+  const choices = accessible.length > 0 ? accessible : [productCode];
+  const seatChoices = activeSeats.length > 0
+    ? activeSeats
+    : [{ productId: productCode, tenantId: tenant }];
 
-  async function choose(next: string) {
+  async function openSeat(product: string, nextTenant: string) {
     setError('');
     setBusy(true);
     try {
-      await switchTenant(next);
+      await switchSeat(product, nextTenant);
       setValue('');
       setOpen(false);
     } catch (cause) {
@@ -298,6 +315,21 @@ function ContextSwitcher() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function choose(next: string) {
+    const matches = activeSeats.filter((seat) => seat.tenantId === next);
+    const here = matches.find((seat) => seat.productId === productCode);
+    const seat = here ?? (matches.length === 1 ? matches[0] : undefined);
+    if (!seat) {
+      setError(
+        matches.length > 1
+          ? t('Plusieurs produits ont ce client. Choisissez le siège.', 'Several products have this client. Choose the seat.')
+          : t('Aucun siège actif pour ce client.', 'No active seat for this client.'),
+      );
+      return;
+    }
+    await openSeat(seat.productId, seat.tenantId);
   }
 
   return (
@@ -323,53 +355,105 @@ function ContextSwitcher() {
         </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content className="menu ctx-panel" align="start" sideOffset={6} collisionPadding={12}>
-          <section>
-            <h3>{t('Produit', 'Product')}</h3>
-            <div className="ctx-option" aria-current="true">
-              <Boxes aria-hidden="true" />
-              <span className="grow">{productCode}</span>
-            </div>
-            <Input aria-label={t('Rechercher un produit', 'Search products')} placeholder={t('Rechercher un produit', 'Search products')} value={query} onChange={(event) => setQuery(event.target.value)} />
-            {products.loading && <p role="status">{t('Chargement…', 'Loading…')}</p>}
-            {(products.error || products.forbidden) && <Callout tone="danger" actions={<Button onClick={products.reload}>{t('Réessayer', 'Retry')}</Button>}>{t('Catalogue de produits indisponible.', 'Product catalog unavailable.')}</Callout>}
-            {products.data && !products.loading && <>
-              {!products.data.includes(productCode) && <p role="status">{t('Le produit actif ne figure plus dans le catalogue.', 'The active product is no longer listed in the catalog.')}</p>}
-              {!products.data.length && <p>{t('Aucun produit enregistré.', 'No registered products.')}</p>}
-              {!!products.data.length && !products.data.some(code => code.toLowerCase().includes(query.trim().toLowerCase())) && <p>{t('Aucun résultat.', 'No results.')}</p>}
-              <ul className="registered-products">
-                {products.data.filter(code => code !== productCode && code.toLowerCase().includes(query.trim().toLowerCase())).map(code => <li key={code} className="ctx-option"><span className="grow">{code}</span><small>{t('Non sélectionnable dans cette session', 'Not selectable in this session')}</small></li>)}
-              </ul>
-            </>}
-            <p className="form-help">
+        <Popover.Content className="menu ctx-panel" align="start" sideOffset={8} collisionPadding={12}>
+          <header className="ctx-panel-head">
+            <p className="svc-kicker">{t('CONSOLE', 'CONSOLE')}</p>
+            <h3>{t('Produit et client', 'Product and client')}</h3>
+            <p className="svc-subtitle">
               {t(
-                'Le produit est fixé par la session (adresse de la passerelle). Pour administrer un autre produit, ouvrez sa console.',
-                'The product is set by the session (gateway address). To administer another product, open its console.',
-              )}{' '}
-              {productDoc && (
-                <a href={productDoc} target="_blank" rel="noreferrer">
-                  {t('En savoir plus', 'Learn more')}
-                </a>
+                'Chaque ligne est un siège actif. L’ouvrir change le produit et le client ensemble.',
+                'Each row is an active seat. Opening it changes the product and the client together.',
               )}
             </p>
-          </section>
+          </header>
           <section>
-            <h3>{t('Client', 'Client')}</h3>
-            <div role="list">
-              {(recentTenants.length ? recentTenants : [tenant]).map((item) => (
-                <button key={item} type="button" role="listitem" className="ctx-option" aria-current={item === tenant} disabled={busy} onClick={() => void choose(item)}>
-                  <Building2 aria-hidden="true" />
-                  <span className="grow">{item}</span>
-                  {item === tenant && <Check aria-hidden="true" />}
+            <h4>{t('Produit', 'Product')}</h4>
+            <div className="ctx-clients" role="list">
+              {choices.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  role="listitem"
+                  className={`ctx-card${code === productCode ? ' is-current' : ''}`}
+                  disabled={busy || code === productCode}
+                  onClick={() => {
+                    setError('');
+                    setBusy(true);
+                    void switchProduct(code)
+                      .then(() => setOpen(false))
+                      .catch((cause: unknown) => {
+                        if (cause instanceof ConsoleAccessDeniedError) {
+                          setError(t('Aucun accès sur ce produit.', 'No access on this product.'));
+                        } else setError(failure(cause));
+                      })
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  <span className="ctx-card-icon">
+                    <Boxes aria-hidden="true" />
+                  </span>
+                  <span className="ctx-card-copy">
+                    <span className="ctx-card-title">
+                      {code}
+                      {code === productCode && <span className="svc-now">{t('Session', 'Session')}</span>}
+                    </span>
+                    <span className="ctx-card-desc">
+                      {code === productCode
+                        ? t('Produit ouvert', 'Open product')
+                        : t('Ouvrir avec cette session', 'Open with this session')}
+                    </span>
+                  </span>
+                  {code === productCode && <Check aria-hidden="true" />}
                 </button>
               ))}
             </div>
+            {seats.loading && accessible.length === 0 && (
+              <p className="ctx-status" role="status">{t('Chargement des produits…', 'Loading products…')}</p>
+            )}
+            {(seats.error || seats.forbidden) && (
+              <Callout tone="danger" actions={<Button onClick={seats.reload}>{t('Réessayer', 'Retry')}</Button>}>
+                {t('Sièges indisponibles.', 'Seats unavailable.')}
+              </Callout>
+            )}
+          </section>
+          <section>
+            <h4>{t('Client', 'Client')}</h4>
+            <div className="ctx-clients" role="list">
+              {seatChoices.map((seat) => {
+                const current = seat.productId === productCode && seat.tenantId === tenant;
+                return (
+                  <button
+                    key={`${seat.productId}:${seat.tenantId}`}
+                    type="button"
+                    role="listitem"
+                    className={`ctx-card${current ? ' is-current' : ''}`}
+                    disabled={busy || current}
+                    onClick={() => void openSeat(seat.productId, seat.tenantId)}
+                  >
+                    <span className="ctx-card-icon">
+                      <Building2 aria-hidden="true" />
+                    </span>
+                    <span className="ctx-card-copy">
+                      <span className="ctx-card-title">{seat.tenantId}</span>
+                      <span className="ctx-card-desc">
+                        {current ? t(`Client ouvert · ${seat.productId}`, `Open client · ${seat.productId}`) : seat.productId}
+                      </span>
+                    </span>
+                    {current && <Check aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
             <form
-              className="row"
-              style={{ marginTop: 10 }}
+              className="ctx-open"
               onSubmit={(event) => {
                 event.preventDefault();
-                void choose(value);
+                const next = value.trim();
+                if (!next) {
+                  setError(t('Indiquez l’identifiant du client.', 'Enter the client identifier.'));
+                  return;
+                }
+                void choose(next);
               }}
             >
               <Input
@@ -379,7 +463,7 @@ function ContextSwitcher() {
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
               />
-              <Button type="submit" variant="outline" disabled={busy || !value.trim()}>
+              <Button type="submit" variant="outline" disabled={busy}>
                 {t('Ouvrir', 'Open')}
               </Button>
             </form>
@@ -389,7 +473,7 @@ function ContextSwitcher() {
               </Callout>
             )}
             <p className="form-help">
-              {t('Seuls les clients où vous avez un accès actif peuvent être ouverts.', 'Only clients where you have active access can be opened.')}{' '}
+              {t('Uniquement les clients où votre accès est actif.', 'Only clients where your access is active.')}{' '}
               <Link className="link-action" href="/access">
                 {t('Permissions sur ce client', 'Permissions on this client')}
               </Link>

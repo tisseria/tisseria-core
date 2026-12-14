@@ -7,6 +7,7 @@ export const perm = {
   membershipsSuspend: 'memberships-suspend',
   membershipsActivate: 'memberships-activate',
   membershipsRemove: 'memberships-remove',
+  membershipsEdit: 'memberships-edit',
   membershipRolesEdit: 'membership-roles-edit',
   rolesRead: 'roles-read',
   rolesCreate: 'roles-create',

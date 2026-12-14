@@ -11,8 +11,18 @@ export function Textarea({ className, ...props }: React.ComponentProps<'textarea
   return <textarea className={cn('field', className)} {...props} />;
 }
 
-export function Select({ className, ...props }: React.ComponentProps<'select'>) {
-  return <select className={cn('field', className)} {...props} />;
+export type SelectProps = React.ComponentProps<'select'> & {
+  /** `auto`: intrinsic width (default). `block`: fills the parent form-field. */
+  layout?: 'auto' | 'block';
+};
+
+export function Select({ className, layout = 'auto', ...props }: SelectProps) {
+  return (
+    <select
+      className={cn('field', 'select-field', layout === 'block' && 'select-field--block', className)}
+      {...props}
+    />
+  );
 }
 
 export function FormField({

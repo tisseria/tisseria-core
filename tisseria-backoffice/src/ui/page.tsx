@@ -29,6 +29,7 @@ export function PageHeader({
   return (
     <header className="page-header">
       <HeroWave className="page-header-wave" />
+      {(crumbs.length > 0 || (guides && guides.length > 0)) && (
       <div className="page-header-top">
         {crumbs.length === 0 ? <span /> : (
         <nav className="breadcrumb" aria-label={t('Fil d’Ariane', 'Breadcrumb')}>
@@ -52,6 +53,7 @@ export function PageHeader({
         )}
         {guides && guides.length > 0 && <GuidesMenu guides={guides} />}
       </div>
+      )}
       <div className="page-header-body">
         <div className="grow">
           <h1>

@@ -4,14 +4,19 @@ import * as React from 'react';
 import {
   ConsoleAccessDeniedError,
   SessionExpiredError,
+  displayIamError,
   fetchMe,
   fetchMyEffectiveAccess,
   iamConfig,
+  listMembershipSeats,
   logout,
+  rememberProduct,
+  selectedProductCode,
   sessionKeys,
   type AuthenticatedUser,
   type EffectiveAccessContext,
 } from '@/src/iam/client';
+import { usePreferences } from '@/src/ui';
 import type { PermissionCode } from './permissions';
 
 export type ConsoleStatus = 'loading' | 'ready' | 'error';
@@ -28,6 +33,8 @@ type ConsoleValue = {
   error: string;
   can: (code: PermissionCode) => boolean;
   switchTenant: (tenant: string) => Promise<void>;
+  switchProduct: (product: string) => Promise<void>;
+  switchSeat: (product: string, tenant: string) => Promise<void>;
   retry: () => void;
   signOut: () => Promise<void>;
   /** Routes 401s to the sign-in screen; returns a displayable message otherwise. */
@@ -62,6 +69,7 @@ export function ConsoleProvider({
   children: React.ReactNode;
 }) {
   const [tenant, setTenant] = React.useState(() => sessionStorage.getItem(sessionKeys.tenant) || iamConfig().defaultTenantId);
+  const [productCode, setProductCode] = React.useState(selectedProductCode);
   const [recentTenants, setRecentTenants] = React.useState<string[]>([]);
   const [user, setUser] = React.useState<AuthenticatedUser | null>(null);
   const [access, setAccess] = React.useState<EffectiveAccessContext | null>(null);
@@ -69,6 +77,7 @@ export function ConsoleProvider({
   const [error, setError] = React.useState('');
   const [attempt, setAttempt] = React.useState(0);
   const prefetched = React.useRef<EffectiveAccessContext | null>(null);
+  const { t } = usePreferences();
 
   const failure = React.useCallback(
     (cause: unknown) => {
@@ -76,15 +85,17 @@ export function ConsoleProvider({
         onSignedOut('SESSION_EXPIRED');
         return '';
       }
-      return cause instanceof Error ? cause.message : String(cause);
+      return displayIamError(cause, t);
     },
-    [onSignedOut],
+    [onSignedOut, t],
   );
+  const failureRef = React.useRef(failure);
+  failureRef.current = failure;
 
   React.useEffect(() => {
     setRecentTenants(readRecent());
-    void fetchMe(token).then(setUser).catch(() => setUser(null));
-  }, [token]);
+    void fetchMe(token, tenant).then(setUser).catch(() => setUser(null));
+  }, [token, tenant, productCode]);
 
   React.useEffect(() => {
     if (prefetched.current?.tenantId === tenant) {
@@ -114,7 +125,7 @@ export function ConsoleProvider({
           onSignedOut('CONSOLE_ACCESS_DENIED');
           return;
         }
-        const message = failure(cause);
+        const message = failureRef.current(cause);
         if (!message) return;
         setError(message);
         setStatus('error');
@@ -122,7 +133,47 @@ export function ConsoleProvider({
     return () => {
       alive = false;
     };
-  }, [token, tenant, attempt, failure, onSignedOut]);
+  }, [token, tenant, productCode, attempt, onSignedOut]);
+
+  const switchSeat = React.useCallback(
+    async (product: string, nextTenant: string) => {
+      const code = product.trim().toLowerCase();
+      const value = nextTenant.trim();
+      if (!code || !value) return;
+      if (code === productCode && value === tenant) return;
+      const previous = selectedProductCode();
+      rememberProduct(code);
+      try {
+        const context = await fetchMyEffectiveAccess(token, value);
+        sessionStorage.setItem(sessionKeys.tenant, value);
+        prefetched.current = context;
+        setAccess(context);
+        setTenant(value);
+        setProductCode(code);
+        setStatus('ready');
+        setError('');
+      } catch (cause) {
+        rememberProduct(previous);
+        throw cause;
+      }
+    },
+    [productCode, tenant, token],
+  );
+
+  const switchProduct = React.useCallback(
+    async (product: string) => {
+      const code = product.trim().toLowerCase();
+      if (!code || code === productCode) return;
+      let nextTenant = tenant;
+      if (user?.membershipId) {
+        const seats = await listMembershipSeats(token, tenant, user.membershipId).catch(() => null);
+        const seat = seats?.seats.find((item) => item.productId === code && item.state === 'ACTIVE');
+        if (seat) nextTenant = seat.tenantId;
+      }
+      await switchSeat(code, nextTenant);
+    },
+    [productCode, switchSeat, tenant, token, user],
+  );
 
   const switchTenant = React.useCallback(
     async (next: string) => {
@@ -146,7 +197,7 @@ export function ConsoleProvider({
   const value = React.useMemo<ConsoleValue>(
     () => ({
       token,
-      productCode: user?.productCode ?? access?.productId ?? iamConfig().productCode,
+      productCode,
       user,
       tenant,
       recentTenants,
@@ -155,11 +206,13 @@ export function ConsoleProvider({
       error,
       can: (code) => access?.effectivePermissions.includes(code) ?? false,
       switchTenant,
+      switchProduct,
+      switchSeat,
       retry: () => setAttempt((current) => current + 1),
       signOut,
       failure,
     }),
-    [token, user, tenant, recentTenants, access, status, error, switchTenant, signOut, failure],
+    [token, productCode, user, tenant, recentTenants, access, status, error, switchTenant, switchProduct, switchSeat, signOut, failure],
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
@@ -172,7 +225,22 @@ export function useConsole() {
 }
 
 export function displayName(user: AuthenticatedUser | null): string {
-  return user?.membershipUsername?.trim() || '';
+  const raw =
+    [user?.firstName, user?.membershipUsername, user?.preferredUsername, user?.username, user?.email]
+      .map((value) => value?.trim())
+      .find((value) => value && !looksLikeId(value)) ?? '';
+  if (!raw) return '';
+  const local = raw.includes('@') ? raw.slice(0, raw.indexOf('@')) : raw;
+  return local
+    .split(/[._+\-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toLocaleUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function looksLikeId(value: string) {
+  const compact = value.replace(/-/g, '');
+  return /^[0-9a-f]{24,}$/i.test(compact);
 }
 
 export function initials(name: string): string {

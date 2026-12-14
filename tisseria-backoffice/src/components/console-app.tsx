@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { usePathname } from 'next/navigation';
-import { sessionKeys } from '@/src/iam/client';
+import { forgetStoredContext, sessionKeys } from '@/src/iam/client';
 import { Button, Callout, Skeleton, ToastProvider, TooltipProvider, usePreferences } from '@/src/ui';
 import { ConsoleProvider, displayName, useConsole, type SignOutReason } from '@/src/console/context';
 import { AppShell } from '@/src/components/app-shell';
@@ -22,7 +22,7 @@ export function ConsoleApp() {
 
   const signedOut = React.useCallback((reason: SignOutReason) => {
     sessionStorage.removeItem(sessionKeys.human);
-    sessionStorage.removeItem(sessionKeys.tenant);
+    forgetStoredContext();
     delete document.documentElement.dataset.session;
     setSession({ state: 'signed-out', notice: reason });
   }, []);
@@ -59,7 +59,6 @@ function ConsoleBody() {
   const { status, error, retry, user } = useConsole();
   const { t } = usePreferences();
   const pathname = usePathname() || '/';
-  if (pathname === '/') return <PlatformHome username={displayName(user)} />;
   if (status === 'loading') return <ContentSkeleton />;
   if (status === 'error') {
     return (
@@ -76,6 +75,7 @@ function ConsoleBody() {
       </Callout>
     );
   }
+  if (pathname === '/') return <PlatformHome username={displayName(user)} />;
   return <ConsoleRoutes pathname={pathname === '/iam' ? '/' : pathname} />;
 }
 
@@ -109,7 +109,6 @@ function BootShell() {
         <span className="brand-mark">
           <img src="/logo-light.svg" alt="Tisseria" />
         </span>
-        <span className="universe-chip">CONSOLE_</span>
       </header>
       <aside className="side" aria-hidden="true">
         <div className="nav">

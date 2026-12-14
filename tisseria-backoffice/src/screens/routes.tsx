@@ -55,7 +55,7 @@ function NotFound() {
         title={t('Page introuvable', 'Page not found')}
         actions={
           <Button asChild variant="outline">
-            <Link href={home}>{home === '/iam' ? t('Retour à l’accueil IAM', 'Back to IAM home') : t('Retour à l’accueil', 'Back to home')}</Link>
+            <Link href={home}>{t('Retour à l’accueil', 'Back to home')}</Link>
           </Button>
         }
       >

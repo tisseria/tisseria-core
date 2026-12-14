@@ -52,3 +52,27 @@ export function Fact({ label, children }: { label: React.ReactNode; children: Re
     </div>
   );
 }
+
+export function Metrics({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <dl className={cn('metrics', className)}>{children}</dl>;
+}
+
+export function Metric({
+  label,
+  hint,
+  text = false,
+  children,
+}: {
+  label: React.ReactNode;
+  hint?: React.ReactNode;
+  text?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="metric">
+      <dt>{label}</dt>
+      <dd className={text ? 'metric-text' : undefined}>{children}</dd>
+      {hint ? <span className="metric-hint">{hint}</span> : null}
+    </div>
+  );
+}

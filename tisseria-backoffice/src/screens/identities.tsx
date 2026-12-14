@@ -10,6 +10,7 @@ import {
   Callout,
   ConfirmDialog,
   CopyButton,
+  IdCopy,
   EmptyState,
   Fact,
   Facts,
@@ -17,10 +18,14 @@ import {
   FormField,
   InfoTip,
   Input,
+  Tooltip,
   MenuItem,
   MenuSeparator,
+  Metric,
+  Metrics,
   Modal,
   PageHeader,
+  PersonCell,
   RowActions,
   SearchInput,
   Section,
@@ -40,10 +45,20 @@ import { guides } from '@/src/console/docs';
 import { canAdministerGrants } from '@/src/console/iam-journey';
 import {
   emailVerifiedLabel,
+  formatCompactDateTime,
   formatDateTime,
+  formatLabel,
+  emailFieldError,
+  formatPhone,
+  normalizePhone,
+  phoneFieldError,
+  revealError,
+  phoneVerifiedLabel,
   membershipDisplayName,
+  membershipInitials,
   membershipLegalName,
   membershipSortKey,
+  originHelp,
   originLabel,
   roleNames,
   stateLabel,
@@ -55,6 +70,7 @@ import {
   fetchProductCatalog,
   getMembership,
   getRole,
+  listMembershipSeats,
   listMemberships,
   listRegisteredProducts,
   listRoles,
@@ -62,8 +78,9 @@ import {
   membershipAction,
   replaceMembershipRoles,
   updateCollaboratorTenantAccess,
-  type CollaboratorProductAccessPayload,
+  updateMembershipProfile,
   type Membership,
+  type PersonSeats,
   type ProductRoleSummary,
 } from '@/src/iam/client';
 import { LoadError, Restricted, deniedHint, useResource } from './shared';
@@ -80,21 +97,26 @@ function useRoleDirectory() {
   return { allowed, roles: roles.data ?? [], names, loading: roles.loading };
 }
 
-function IdentityLabel({ membership, self }: { membership: Membership; self: boolean }) {
-  const { t } = usePreferences();
-  const name = membershipDisplayName(membership);
-  return (
-    <span className="row" style={{ gap: 6 }}>
-      <Link className="cell-link" href={`/identities/${encodeURIComponent(membership.membershipId)}`}>
-        {name || <span className="muted">{t('Profil à compléter', 'Profile incomplete')}</span>}
-      </Link>
-      {self && <Badge tone="info">{t('Vous', 'You')}</Badge>}
-    </span>
-  );
-}
 
 function identityGuides(en: boolean) {
   return guides(en, 'iam', 'tokens', 'invalidation');
+}
+
+function personName(membership: Membership, t: T): string {
+  return membershipLegalName(membership) || membershipDisplayName(membership) || t('cette personne', 'this person');
+}
+
+function roleChangeSummary(membership: Membership, selected: string[], roles: ProductRoleSummary[], t: T): string {
+  const label = (code: string) => roles.find((role) => role.code === code)?.name ?? code;
+  const added = selected.filter((code) => !membership.roles.includes(code)).map(label);
+  const removed = membership.roles.filter((code) => !selected.includes(code)).map(label);
+  return [
+    added.length ? t(`Ajoute ${added.join(', ')}.`, `Adds ${added.join(', ')}.`) : '',
+    removed.length ? t(`Retire ${removed.join(', ')}.`, `Removes ${removed.join(', ')}.`) : '',
+    t('Les sessions de ce siège sont invalidées.', 'Sessions for this seat are invalidated.'),
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** Confirmations and role editing shared by the list and the detail page. */
@@ -114,9 +136,13 @@ function MembershipDialogs({
   const toast = useToast();
   const [busy, setBusy] = React.useState(false);
   const [selected, setSelected] = React.useState<string[]>([]);
+  const [rolesAttempted, setRolesAttempted] = React.useState(false);
 
   React.useEffect(() => {
-    if (pending?.kind === 'roles') setSelected(pending.membership.roles);
+    if (pending?.kind === 'roles') {
+      setSelected(pending.membership.roles);
+      setRolesAttempted(false);
+    }
   }, [pending]);
 
   const run = async (action: () => Promise<Membership>, success: string) => {
@@ -134,17 +160,17 @@ function MembershipDialogs({
   };
 
   const membership = pending?.membership;
-  const id = membership?.externalId ?? '';
+  const person = membership ? personName(membership, t) : '';
 
   return (
     <>
       <ConfirmDialog
         open={pending?.kind === 'suspend'}
         onOpenChange={(open) => !open && onClose()}
-        title={t('Suspendre l’accès ?', 'Suspend access?')}
+        title={t(`Suspendre l’accès de ${person} ?`, `Suspend access for ${person}?`)}
         description={t(
-          `L’identité ${id} ne pourra plus utiliser le produit sur ce client tant qu’elle n’est pas réactivée. Ses rôles sont conservés.`,
-          `Identity ${id} will no longer be able to use the product on this client until reactivated. Its roles are kept.`,
+          `${person} ne pourra plus utiliser le produit sur ce client tant que l’accès n’est pas réactivé. Les rôles sont conservés.`,
+          `${person} will no longer be able to use the product on this client until access is reactivated. Roles are kept.`,
         )}
         confirmLabel={t('Suspendre', 'Suspend')}
         danger
@@ -154,8 +180,8 @@ function MembershipDialogs({
       <ConfirmDialog
         open={pending?.kind === 'activate'}
         onOpenChange={(open) => !open && onClose()}
-        title={t('Réactiver l’accès ?', 'Reactivate access?')}
-        description={t(`L’identité ${id} retrouve l’accès avec ses rôles actuels.`, `Identity ${id} regains access with its current roles.`)}
+        title={t(`Réactiver l’accès de ${person} ?`, `Reactivate access for ${person}?`)}
+        description={t(`${person} retrouve l’accès avec les rôles actuels.`, `${person} regains access with the current roles.`)}
         confirmLabel={t('Réactiver', 'Reactivate')}
         busy={busy}
         onConfirm={() => membership && void run(() => membershipAction(token, tenant, membership.membershipId, 'activate'), t('Accès réactivé.', 'Access reactivated.'))}
@@ -163,10 +189,10 @@ function MembershipDialogs({
       <ConfirmDialog
         open={pending?.kind === 'remove'}
         onOpenChange={(open) => !open && onClose()}
-        title={t('Retirer l’identité de ce client ?', 'Remove identity from this client?')}
+        title={t(`Retirer ${person} de ce client ?`, `Remove ${person} from this client?`)}
         description={t(
-          `L’attachement de ${id} au client ${tenant} est retiré pour ce produit. L’identité globale et ses accès aux autres produits ne changent pas. Cette action ne peut pas être annulée.`,
-          `The attachment of ${id} to client ${tenant} is removed for this product. The global identity and its access to other products are unchanged. This cannot be undone.`,
+          `Le siège de ${person} sur le client ${tenant} est retiré pour ce produit. Les autres produits ne changent pas. Cette action ne peut pas être annulée. Le dernier propriétaire actif ne peut pas être retiré.`,
+          `The seat of ${person} on client ${tenant} is removed for this product. Other products stay unchanged. This cannot be undone. The last active owner cannot be removed.`,
         )}
         confirmLabel={t('Retirer', 'Remove')}
         danger
@@ -176,19 +202,22 @@ function MembershipDialogs({
       <Modal
         open={pending?.kind === 'roles'}
         onOpenChange={(open) => !open && onClose()}
-        title={t('Modifier les rôles', 'Edit roles')}
-        description={t(
-          `Les rôles cochés remplacent les rôles actuels de ${id}. Les sessions concernées sont invalidées.`,
-          `Checked roles replace the current roles of ${id}. Affected sessions are invalidated.`,
-        )}
+        title={t(`Modifier les rôles de ${person}`, `Edit roles for ${person}`)}
+        description={membership ? roleChangeSummary(membership, selected, roles, t) : ''}
         footer={
           <>
             <Button variant="outline" onClick={onClose}>
               {t('Annuler', 'Cancel')}
             </Button>
             <Button
-              disabled={busy || selected.length === 0}
-              onClick={() => membership && void run(() => replaceMembershipRoles(token, tenant, membership.membershipId, selected), t('Rôles mis à jour.', 'Roles updated.'))}
+              disabled={busy}
+              onClick={() => {
+                if (selected.length === 0) {
+                  setRolesAttempted(true);
+                  return;
+                }
+                if (membership) void run(() => replaceMembershipRoles(token, tenant, membership.membershipId, selected), t('Rôles mis à jour.', 'Roles updated.'));
+              }}
             >
               {t('Enregistrer', 'Save')}
             </Button>
@@ -196,6 +225,11 @@ function MembershipDialogs({
         }
       >
         <RoleChoices roles={roles} selected={selected} onChange={setSelected} />
+        {rolesAttempted && selected.length === 0 && (
+          <p className="form-error" role="alert">
+            {t('Choisissez au moins un rôle.', 'Choose at least one role.')}
+          </p>
+        )}
       </Modal>
     </>
   );
@@ -313,15 +347,18 @@ export function IdentitiesScreen() {
   const filtering = Boolean(query || role || status !== 'all');
 
   const locale = en ? 'en-CA' : 'fr-CA';
-  const columnCount = 9;
+  const columnCount = 5;
+  const activeCount = all.filter((item) => item.state === 'ACTIVE').length;
+  const invitedCount = all.filter((item) => item.state === 'INVITED').length;
+  const suspendedCount = all.filter((item) => item.state === 'SUSPENDED').length;
 
   const header = (
     <PageHeader
       crumbs={[{ label: t('Accès', 'Access') }, { label: t('Utilisateurs', 'Users') }]}
       title={t('Utilisateurs', 'Users')}
       lead={t(
-        `Collaborateurs et identités du client ${tenant} pour le produit ${productCode} (contexte du bandeau).`,
-        `Collaborators and identities for client ${tenant} and product ${productCode} (header context).`,
+        `Collaborateurs du client ${tenant} sur le produit ${productCode}.`,
+        `Collaborators for client ${tenant} on product ${productCode}.`,
       )}
       guides={identityGuides(en)}
     />
@@ -351,6 +388,18 @@ export function IdentitiesScreen() {
   return (
     <>
       {header}
+      {!memberships.loading && !memberships.error && all.length > 0 && (
+        <div className="screen-metrics">
+          <Metrics>
+            <Metric label={t('Identités', 'Identities')} hint={filtering ? t(`${filtered.length} affiché(s)`, `${filtered.length} shown`) : undefined}>
+              {all.length}
+            </Metric>
+            <Metric label={t('Actives', 'Active')}>{activeCount}</Metric>
+            <Metric label={t('Invitées', 'Invited')}>{invitedCount}</Metric>
+            <Metric label={t('Suspendues', 'Suspended')}>{suspendedCount}</Metric>
+          </Metrics>
+        </div>
+      )}
       <div className="toolbar">
         {can(perm.collaboratorsCreate) ? (
           <Button asChild>
@@ -385,7 +434,7 @@ export function IdentitiesScreen() {
           ]}
         />
         {roleCodes.length > 0 && (
-          <Select aria-label={t('Filtrer par rôle', 'Filter by role')} value={role} onChange={(event) => setRole(event.target.value)} style={{ width: 'auto' }}>
+          <Select aria-label={t('Filtrer par rôle', 'Filter by role')} value={role} onChange={(event) => setRole(event.target.value)}>
             <option value="">{t('Tous les rôles', 'All roles')}</option>
             {roleCodes.map((code) => (
               <option key={code} value={code}>
@@ -420,13 +469,9 @@ export function IdentitiesScreen() {
               <Table label={t('Utilisateurs', 'Users')}>
                 <thead>
                   <tr>
-                    <th>{sortButton('identity', t('Username', 'Username'))}</th>
-                    <th>{t('Nom', 'Name')}</th>
-                    <th>{t('Code collaborateur', 'Collaborator code')}</th>
+                    <th>{sortButton('identity', t('Identité', 'Identity'))}</th>
                     <th>{t('Rôles', 'Roles')}</th>
-                    <th>{sortButton('state', t('Statut du compte', 'Account status'))}</th>
-                    <th>{t('Email vérifié', 'Email verified')}</th>
-                    <th>{t('Création', 'Created')}</th>
+                    <th>{sortButton('state', t('Statut', 'Status'))}</th>
                     <th>{t('Dernière connexion', 'Last sign-in')}</th>
                     <th className="actions">
                       <span className="sr-only">{t('Actions', 'Actions')}</span>
@@ -465,41 +510,45 @@ export function IdentitiesScreen() {
                   ) : (
                     page.rows.map((membership) => {
                       const state = stateLabel(membership.state, t);
-                      const verified = emailVerifiedLabel(membership.emailVerified, t);
-                      const display = membershipDisplayName(membership) || membership.membershipId;
+                      const legal = membershipLegalName(membership);
+                      const display = legal || membershipDisplayName(membership) || t('Profil à compléter', 'Profile incomplete');
+                      const hint = [membership.username && membership.username !== display ? membership.username : null, membership.email]
+                        .filter(Boolean)
+                        .join(' · ');
                       return (
                         <tr key={membership.membershipId}>
                           <td>
-                            <span className="row" style={{ gap: 6 }}>
-                              <Link className="cell-link" href={`/identities/${encodeURIComponent(membership.membershipId)}`}>
-                                {membership.username || <span className="muted">—</span>}
-                              </Link>
-                              {membership.externalId === user?.userId && <Badge tone="info">{t('Vous', 'You')}</Badge>}
-                            </span>
+                            <PersonCell
+                              initials={membershipInitials(membership)}
+                              name={display}
+                              href={`/identities/${encodeURIComponent(membership.membershipId)}`}
+                              hint={hint || undefined}
+                              extra={
+                                membership.membershipId === user?.membershipId ? (
+                                  <Badge tone="info">{t('Vous', 'You')}</Badge>
+                                ) : undefined
+                              }
+                            />
                           </td>
-                          <td>{membershipLegalName(membership) || <span className="muted">—</span>}</td>
-                          <td className="mono">{membership.membershipId}</td>
                           <td>
-                            <span className="chips">
-                              {roleNames(membership.roles, directory.names).map((name) => (
-                                <Badge key={name} outline>
-                                  {name}
-                                </Badge>
-                              ))}
-                            </span>
+                            {membership.roles.length ? (
+                              <span className="chips">
+                                {roleNames(membership.roles, directory.names).map((name) => (
+                                  <span key={name} className="chip-role">
+                                    {name}
+                                  </span>
+                                ))}
+                              </span>
+                            ) : (
+                              <span className="muted">—</span>
+                            )}
                           </td>
                           <td>
                             <Badge tone={state.tone} dot>
                               {state.label}
                             </Badge>
                           </td>
-                          <td>
-                            <Badge tone={verified.tone} outline>
-                              {verified.label}
-                            </Badge>
-                          </td>
-                          <td className="muted">{formatDateTime(membership.createdAt, locale)}</td>
-                          <td className="muted">{formatDateTime(membership.lastLoginAt, locale)}</td>
+                          <td className="muted nowrap">{formatCompactDateTime(membership.lastLoginAt, locale)}</td>
                           <td className="actions">
                             <RowActions label={t(`Actions pour ${display}`, `Actions for ${display}`)}>
                               <ActionItems membership={membership} onRequest={setPending} t={t} />
@@ -538,8 +587,10 @@ export function IdentityDetailScreen({ membershipId, tab }: { membershipId: stri
   const { token, tenant, productCode, user, can } = useConsole();
   const allowed = can(perm.membershipsRead);
   const membership = useResource(() => getMembership(token, tenant, membershipId), [token, tenant, membershipId], allowed);
+  const seats = useResource(() => listMembershipSeats(token, tenant, membershipId), [token, tenant, membershipId], allowed);
   const directory = useRoleDirectory();
   const [pending, setPending] = React.useState<Pending>(null);
+  const [profileOpen, setProfileOpen] = React.useState(false);
   const base = `/identities/${encodeURIComponent(membershipId)}`;
   const data = membership.data;
   const title = data ? membershipDisplayName(data) || t('Profil à compléter', 'Profile incomplete') : t('Identité', 'Identity');
@@ -554,7 +605,7 @@ export function IdentityDetailScreen({ membershipId, tab }: { membershipId: stri
             <Badge tone={stateLabel(data.state, t).tone} dot>
               {stateLabel(data.state, t).label}
             </Badge>
-            {data.externalId === user?.userId && <Badge tone="info">{t('Vous', 'You')}</Badge>}
+            {data.membershipId === user?.membershipId && <Badge tone="info">{t('Vous', 'You')}</Badge>}
           </>
         )
       }
@@ -594,7 +645,26 @@ export function IdentityDetailScreen({ membershipId, tab }: { membershipId: stri
         <LoadError message={membership.error} onRetry={membership.reload} />
       ) : data ? (
         tab === 'overview' ? (
-          <IdentityOverview membership={data} names={directory.names} onRequest={setPending} rolesHref={`${base}/roles`} />
+          <>
+            <IdentityOverview
+              membership={data}
+              names={directory.names}
+              roleDirectory={directory.roles}
+              seats={seats.data}
+              onRequest={setPending}
+              onEditProfile={() => setProfileOpen(true)}
+              rolesHref={`${base}/roles`}
+            />
+            <ProfileDialog
+              membership={data}
+              open={profileOpen}
+              onClose={() => setProfileOpen(false)}
+              onSaved={(updated) => {
+                membership.set(updated);
+                void seats.reload();
+              }}
+            />
+          </>
         ) : (
           <IdentityRoles membership={data} roles={directory.roles} rolesAllowed={directory.allowed} onRequest={setPending} />
         )
@@ -612,15 +682,114 @@ export function IdentityDetailScreen({ membershipId, tab }: { membershipId: stri
   );
 }
 
+function ProfileDialog({
+  membership,
+  open,
+  onClose,
+  onSaved,
+}: {
+  membership: Membership;
+  open: boolean;
+  onClose: () => void;
+  onSaved: (membership: Membership) => void;
+}) {
+  const { t } = usePreferences();
+  const { token, tenant, failure } = useConsole();
+  const toast = useToast();
+  const [firstName, setFirstName] = React.useState(membership.firstName ?? '');
+  const [lastName, setLastName] = React.useState(membership.lastName ?? '');
+  const [phone, setPhone] = React.useState(membership.phoneNumber ?? '');
+  const [busy, setBusy] = React.useState(false);
+  const [attempted, setAttempted] = React.useState(false);
+  React.useEffect(() => {
+    if (!open) return;
+    setFirstName(membership.firstName ?? '');
+    setLastName(membership.lastName ?? '');
+    setPhone(membership.phoneNumber ?? '');
+    setAttempted(false);
+  }, [open, membership]);
+  const firstError = firstName.trim() ? '' : t('Indiquez le prénom.', 'Enter the first name.');
+  const lastError = lastName.trim() ? '' : t('Indiquez le nom.', 'Enter the last name.');
+  const phoneError = phoneFieldError(phone, t);
+  const ready = !firstError && !lastError && !phoneError;
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title={t(`Profil de ${personName(membership, t)}`, `Profile of ${personName(membership, t)}`)}
+      description={t(
+        'Le prénom, le nom et le téléphone sont enregistrés pour tous les sièges de cette personne. Les sessions restent valides.',
+        'The first name, last name and phone are saved for every seat of this person. Sessions stay valid.',
+      )}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            {t('Annuler', 'Cancel')}
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setAttempted(true);
+              if (!ready) return;
+              setBusy(true);
+              updateMembershipProfile(token, tenant, membership.membershipId, {
+                firstName: firstName.trim(),
+                lastName: lastName.trim(),
+                phoneNumber: normalizePhone(phone) || '',
+              })
+                .then((updated) => {
+                  toast('success', t('Profil enregistré.', 'Profile saved.'));
+                  onSaved(updated);
+                  onClose();
+                })
+                .catch((cause) => {
+                  const message = failure(cause);
+                  if (message) toast('danger', message);
+                })
+                .finally(() => setBusy(false));
+            }}
+          >
+            {t('Enregistrer', 'Save')}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack-sm">
+        <FormField label={t('Prénom', 'First name')} htmlFor="profile-first" error={revealError(attempted, firstName, firstError)}>
+          <Input id="profile-first" value={firstName} onChange={(event) => setFirstName(event.target.value)} required autoComplete="given-name" aria-invalid={revealError(attempted, firstName, firstError) ? true : undefined} />
+        </FormField>
+        <FormField label={t('Nom', 'Last name')} htmlFor="profile-last" error={revealError(attempted, lastName, lastError)}>
+          <Input id="profile-last" value={lastName} onChange={(event) => setLastName(event.target.value)} required autoComplete="family-name" aria-invalid={revealError(attempted, lastName, lastError) ? true : undefined} />
+        </FormField>
+        <FormField
+          label={t('Téléphone', 'Phone')}
+          htmlFor="profile-phone"
+          optional={t('facultatif', 'optional')}
+          help={t('Canada : 438 111 1111. Autre pays : commencez par +.', 'Canada: 438 111 1111. Another country: start with +.')}
+          error={revealError(attempted, phone, phoneError)}
+        >
+          <Input id="profile-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" aria-invalid={revealError(attempted, phone, phoneError) ? true : undefined} />
+        </FormField>
+      </div>
+    </Modal>
+  );
+}
+
 function IdentityOverview({
   membership,
   names,
+  roleDirectory,
+  seats,
   onRequest,
+  onEditProfile,
   rolesHref,
 }: {
   membership: Membership;
   names: Map<string, string>;
+  roleDirectory: ProductRoleSummary[];
+  seats: PersonSeats | undefined;
   onRequest: (pending: Pending) => void;
+  onEditProfile: () => void;
   rolesHref: string;
 }) {
   const { t, en } = usePreferences();
@@ -629,6 +798,7 @@ function IdentityOverview({
   const suspended = membership.state === 'SUSPENDED';
   const canState = can(suspended ? perm.membershipsActivate : perm.membershipsSuspend);
   const canRoles = can(perm.membershipRolesEdit) && can(perm.rolesRead);
+  const canProfile = can(perm.membershipsEdit);
   const state = stateLabel(membership.state, t);
 
   return (
@@ -642,9 +812,14 @@ function IdentityOverview({
         <Section
           title={t('Informations générales', 'General information')}
           footer={
-            <button type="button" className="link-action" disabled={!canState} title={deniedHint(canState, suspended ? perm.membershipsActivate : perm.membershipsSuspend, t)} onClick={() => onRequest({ kind: suspended ? 'activate' : 'suspend', membership })}>
-              {suspended ? t('Réactiver l’accès', 'Reactivate access') : t('Suspendre l’accès', 'Suspend access')}
-            </button>
+            <>
+              <button type="button" className="link-action" disabled={!canProfile} title={deniedHint(canProfile, perm.membershipsEdit, t)} onClick={onEditProfile}>
+                {t('Modifier le profil', 'Edit profile')}
+              </button>
+              <button type="button" className="link-action" disabled={!canState} title={deniedHint(canState, suspended ? perm.membershipsActivate : perm.membershipsSuspend, t)} onClick={() => onRequest({ kind: suspended ? 'activate' : 'suspend', membership })}>
+                {suspended ? t('Réactiver l’accès', 'Reactivate access') : t('Suspendre l’accès', 'Suspend access')}
+              </button>
+            </>
           }
         >
           <Facts>
@@ -656,8 +831,15 @@ function IdentityOverview({
                 {[membership.firstName, membership.lastName].filter(Boolean).join(' ')}
               </Fact>
             )}
-            {membership.phoneNumber && <Fact label={t('Téléphone', 'Phone')}>{membership.phoneNumber}</Fact>}
-            {membership.email && <Fact label={t('Email de connexion', 'Sign-in email')}>{membership.email}</Fact>}
+            {membership.phoneNumber && (
+              <Fact label={t('Téléphone', 'Phone')}>
+                {formatPhone(membership.phoneNumber)}
+                {membership.phoneVerified != null && (
+                  <Badge outline>{phoneVerifiedLabel(membership.phoneVerified, t)}</Badge>
+                )}
+              </Fact>
+            )}
+            <Fact label={t('Email', 'Email')}>{membership.email?.trim() || '—'}</Fact>
             <Fact label={t('Vérification email', 'Email verification')}>
               <Badge tone={emailVerifiedLabel(membership.emailVerified, t).tone} outline>
                 {emailVerifiedLabel(membership.emailVerified, t).label}
@@ -665,24 +847,27 @@ function IdentityOverview({
             </Fact>
             <Fact label={t('Date de création', 'Created')}>{formatDateTime(membership.createdAt, locale)}</Fact>
             <Fact label={t('Dernière connexion', 'Last sign-in')}>{formatDateTime(membership.lastLoginAt, locale)}</Fact>
-            <Fact label={t('Identifiant externe (Cognito sub)', 'External ID (Cognito sub)')}>
-              <span className="row" style={{ gap: 4 }}>
-                <span className="mono">{membership.externalId}</span>
-                <CopyButton value={membership.externalId} label={t('Copier', 'Copy')} />
-              </span>
+            <Fact label={t('Identifiant externe', 'External ID')}>
+              <IdCopy value={membership.externalId} label={t('Copier', 'Copy')} />
             </Fact>
             <Fact label={t('Code collaborateur', 'Collaborator code')}>
-              <span className="row" style={{ gap: 4 }}>
-                <span className="mono">{membership.membershipId}</span>
-                <CopyButton value={membership.membershipId} label={t('Copier', 'Copy')} />
-              </span>
+              <IdCopy value={membership.membershipId} label={t('Copier', 'Copy')} />
             </Fact>
             <Fact label={t('Statut', 'Status')}>
               <Badge tone={state.tone} dot>
                 {state.label}
               </Badge>
             </Fact>
-            <Fact label={t('Origine', 'Origin')}>{originLabel(membership.origin, t)}</Fact>
+            <Fact
+              label={
+                <span className="fact-label">
+                  {t('Origine', 'Origin')}
+                  <InfoTip label={t('Signification de l’origine', 'What origin means')}>{originHelp(t)}</InfoTip>
+                </span>
+              }
+            >
+              {originLabel(membership.origin, t)}
+            </Fact>
             <Fact label={t('Produit · client', 'Product · client')}>
               {productCode} · {tenant}
             </Fact>
@@ -705,15 +890,51 @@ function IdentityOverview({
             <p className="muted">{t('Aucun rôle.', 'No role.')}</p>
           ) : (
             <span className="chips">
-              {roleNames(membership.roles, names).map((name) => (
-                <Badge key={name} outline>
-                  {name}
-                </Badge>
-              ))}
+              {membership.roles.map((code) => {
+                const role = roleDirectory.find((item) => item.code === code);
+                const label = names.get(code) ?? code;
+                const hint = role?.description?.trim() || t(`${role?.permissionCount ?? 0} permission(s)`, `${role?.permissionCount ?? 0} permission(s)`);
+                return (
+                  <Tooltip key={code} content={hint}>
+                    <span>
+                      <Badge outline>{label}</Badge>
+                    </span>
+                  </Tooltip>
+                );
+              })}
             </span>
           )}
         </Section>
       </div>
+      <Section
+        title={t('Accès de cette personne', 'This person’s access')}
+        description={t(
+          'Chaque ligne est un siège. Le produit de cette session reste celui de la passerelle.',
+          'Each line is a seat. The product of this session stays the one served by the gateway.',
+        )}
+      >
+        {seats ? (
+          <ul className="stack-sm" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {seats.seats.map((seat) => {
+              const current = seat.membershipId === membership.membershipId;
+              const seatState = stateLabel(seat.state, t);
+              return (
+                <li key={seat.membershipId} className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <strong>{seat.productId}</strong>
+                  <span className="muted">{seat.tenantId}</span>
+                  <Badge tone={seatState.tone} outline>
+                    {seatState.label}
+                  </Badge>
+                  <Badge outline>{originLabel(seat.origin, t)}</Badge>
+                  {current && <Badge tone="info">{t('Ce siège', 'This seat')}</Badge>}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">{t('Les accès se chargent.', 'Access is loading.')}</p>
+        )}
+      </Section>
       <Section
         title={t('Retirer du client', 'Remove from client')}
         description={t(
@@ -743,9 +964,9 @@ function IdentityRoles({
   onRequest: (pending: Pending) => void;
 }) {
   const { t, en } = usePreferences();
-  const { token, tenant, can } = useConsole();
+  const { token, tenant, productCode, can } = useConsole();
   const assigned = useResource(() => Promise.all(membership.roles.map((code) => getRole(token, tenant, code))), [token, tenant, membership.roles.join(',')], rolesAllowed);
-  const catalog = useResource(() => fetchProductCatalog(token), [token]);
+  const catalog = useResource(() => fetchProductCatalog(token, productCode), [token, productCode]);
   const granted = React.useMemo(() => new Set((assigned.data ?? []).flatMap((role) => role.permissions.map((permission) => permission.code))), [assigned.data]);
   const canRoles = can(perm.membershipRolesEdit) && rolesAllowed;
   const summaries = new Map(roles.map((role) => [role.code, role]));
@@ -946,13 +1167,22 @@ export function NewIdentityScreen() {
   const [sendInvitation, setSendInvitation] = React.useState(false);
   const [requireEmailVerification, setRequireEmailVerification] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
+  const [attempted, setAttempted] = React.useState(false);
   const [error, setError] = React.useState('');
   const [provisioned, setProvisioned] = React.useState<{ password?: string; login: string } | null>(null);
   const [productAccess, setProductAccess] = React.useState<Record<string, ProductAccessDraft>>({});
   const canCreate = can(perm.collaboratorsCreate);
   const canGrants = canAdministerGrants(can);
   const grantsReady = Object.values(productAccess).every((draft) => !draft.enabled || draft.ready);
-  const profileValid = Boolean(username.trim() && firstName.trim() && lastName.trim() && email.trim() && roles.length > 0 && grantsReady);
+  const usernameError = username.trim() ? '' : t('Indiquez le nom d’usage.', 'Enter the display name.');
+  const firstError = firstName.trim() ? '' : t('Indiquez le prénom.', 'Enter the first name.');
+  const lastError = lastName.trim() ? '' : t('Indiquez le nom.', 'Enter the last name.');
+  const emailError = emailFieldError(email, t);
+  const phoneError = phoneFieldError(phone, t);
+  const rolesError = roles.length === 0 ? t('Choisissez au moins un rôle.', 'Choose at least one role.') : '';
+  const grantsError = grantsReady ? '' : t('Choisissez le rôle des produits supplémentaires cochés.', 'Choose the role on the extra products you checked.');
+  const missing = [usernameError, firstError, lastError, emailError, phoneError, rolesError, grantsError].filter(Boolean);
+  const profileValid = missing.length === 0;
 
   const header = (
     <PageHeader
@@ -993,31 +1223,24 @@ export function NewIdentityScreen() {
         style={{ marginTop: 16 }}
         onSubmit={(event) => {
           event.preventDefault();
+          setAttempted(true);
+          if (!profileValid) return;
           setBusy(true);
           setError('');
           createCollaborator(token, tenant, {
             username: username.trim(),
             firstName: firstName.trim(),
             lastName: lastName.trim(),
-            email: email.trim(),
-            phoneNumber: phone.trim() || undefined,
+            email: email.trim().toLowerCase(),
+            phoneNumber: normalizePhone(phone) || undefined,
             roles,
             sendInvitation: sendInvitation && notify,
-            productAccess: canGrants
-              ? (Object.entries(productAccess)
-                  .filter(([, draft]) => draft.enabled)
-                  .map(([targetProductId]) => ({
-                    targetProductId,
-                    productGlobal: false,
-                    tenantIds: [tenant],
-                  })) satisfies CollaboratorProductAccessPayload[])
-              : undefined,
           })
             .then(async (created) => {
               const subject = created.membership.externalId;
               if (canGrants && subject) {
                 const assigned = Object.entries(productAccess).flatMap(([targetProductId, draft]) =>
-                  draft.enabled && draft.role ? [[targetProductId, draft.role] as const] : [],
+                  draft.enabled && draft.ready && draft.role ? [[targetProductId, draft.role] as const] : [],
                 );
                 try {
                   for (const [targetProductId, role] of assigned) {
@@ -1027,11 +1250,20 @@ export function NewIdentityScreen() {
                     });
                   }
                 } catch (cause: unknown) {
-                  setError(failure(cause));
+                  const grantError =
+                    t('Le collaborateur a été créé. ', 'The collaborator was created. ') +
+                    t(
+                      'L’accès aux autres produits n’a pas pu être attribué. ',
+                      'Access to other products could not be assigned. ',
+                    ) +
+                    failure(cause);
                   if (created.temporaryPassword) {
+                    setError(grantError);
                     setProvisioned({ password: created.temporaryPassword, login: created.loginUsername });
+                    return null;
                   }
-                  return null;
+                  toast('danger', grantError);
+                  return { membershipId: created.membership.membershipId };
                 }
               }
               if (created.temporaryPassword) {
@@ -1053,38 +1285,46 @@ export function NewIdentityScreen() {
           <Section
             title={t('1 — Informations personnelles', '1 — Personal information')}
             description={t(
-              `Client ${tenant} · produit ${productCode}. Le username, le prénom et le nom sont enregistrés sur le membership uniquement. L’email sert d’identifiant de connexion Cognito (vérification incluse).`,
-              `Customer ${tenant} · product ${productCode}. Username, first and last name are stored on the membership only. Email is the Cognito sign-in identifier (including verification).`,
+              `Client ${formatLabel(tenant)} · produit ${formatLabel(productCode)}. Le nom d’usage, le prénom et le nom s’affichent dans la console. L’email sert à la connexion.`,
+              `Customer ${formatLabel(tenant)} · product ${formatLabel(productCode)}. Display name, first name and last name appear in the console. Email is used to sign in.`,
             )}
           >
             <FormField
-              label={t('Username', 'Username')}
+              label={t('Nom d’usage', 'Display name')}
               htmlFor="col-username"
               help={t(
-                'Nom d’usage métier affiché dans la console. Ne devient pas l’identifiant technique Cognito.',
-                'Business display name in the console. Not used as the Cognito technical identifier.',
+                'Nom affiché dans la console. Ce n’est pas l’identifiant de connexion.',
+                'Name shown in the console. This is not the sign-in identifier.',
               )}
+              error={revealError(attempted, username, usernameError)}
             >
-              <Input id="col-username" value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="username" />
+              <Input id="col-username" value={username} onChange={(e) => setUsername(e.target.value)} required autoComplete="username" aria-invalid={revealError(attempted, username, usernameError) ? true : undefined} />
             </FormField>
-            <FormField label={t('Prénom', 'First name')} htmlFor="col-first">
-              <Input id="col-first" value={firstName} onChange={(e) => setFirstName(e.target.value)} required autoComplete="given-name" />
+            <FormField label={t('Prénom', 'First name')} htmlFor="col-first" error={revealError(attempted, firstName, firstError)}>
+              <Input id="col-first" value={firstName} onChange={(e) => setFirstName(e.target.value)} required autoComplete="given-name" aria-invalid={revealError(attempted, firstName, firstError) ? true : undefined} />
             </FormField>
-            <FormField label={t('Nom', 'Last name')} htmlFor="col-last">
-              <Input id="col-last" value={lastName} onChange={(e) => setLastName(e.target.value)} required autoComplete="family-name" />
+            <FormField label={t('Nom', 'Last name')} htmlFor="col-last" error={revealError(attempted, lastName, lastError)}>
+              <Input id="col-last" value={lastName} onChange={(e) => setLastName(e.target.value)} required autoComplete="family-name" aria-invalid={revealError(attempted, lastName, lastError) ? true : undefined} />
             </FormField>
             <FormField
               label={t('Adresse email', 'Email address')}
               htmlFor="col-email"
               help={t(
-                'Utilisée pour la connexion et la vérification dans Cognito ; copiée sur le membership pour l’affichage dans la liste.',
-                'Used for Cognito sign-in and verification; copied on the membership for list display.',
+                'Utilisée pour se connecter. Une vérification de l’adresse peut être demandée.',
+                'Used to sign in. Address verification may be required.',
               )}
+              error={revealError(attempted, email, emailError)}
             >
-              <Input id="col-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+              <Input id="col-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" aria-invalid={revealError(attempted, email, emailError) ? true : undefined} />
             </FormField>
-            <FormField label={t('Numéro de téléphone', 'Phone number')} htmlFor="col-phone" optional={t('facultatif', 'optional')}>
-              <Input id="col-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+            <FormField
+              label={t('Numéro de téléphone', 'Phone number')}
+              htmlFor="col-phone"
+              optional={t('facultatif', 'optional')}
+              help={t('Canada : 438 111 1111. Autre pays : commencez par +.', 'Canada: 438 111 1111. Another country: start with +.')}
+              error={revealError(attempted, phone, phoneError)}
+            >
+              <Input id="col-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" aria-invalid={revealError(attempted, phone, phoneError) ? true : undefined} />
             </FormField>
           </Section>
           <Section
@@ -1092,6 +1332,11 @@ export function NewIdentityScreen() {
             description={t('Au moins un rôle est requis sur ce client pour le produit courant.', 'At least one role is required on this client for the current product.')}
           >
             {directory.loading ? <SkeletonBlock /> : <RoleChoices roles={directory.roles} selected={roles} onChange={setRoles} />}
+            {attempted && rolesError && (
+              <p className="form-error" role="alert">
+                {rolesError}
+              </p>
+            )}
           </Section>
           <Section
             title={t('3 — Options de création', '3 — Creation options')}
@@ -1101,6 +1346,11 @@ export function NewIdentityScreen() {
               <div className="stack-md" style={{ marginBottom: 16 }}>
                 <h3 className="section-subtitle">{t('Accès aux autres produits (optionnel)', 'Other product access (optional)')}</h3>
                 <CollaboratorProductAccessPicker productCode={productCode} tenant={tenant} value={productAccess} onChange={setProductAccess} />
+                {attempted && grantsError && (
+                  <p className="form-error" role="alert">
+                    {grantsError}
+                  </p>
+                )}
               </div>
             )}
               <fieldset className="option-list" style={{ border: 0, padding: 0, margin: 0 }}>
@@ -1143,15 +1393,24 @@ export function NewIdentityScreen() {
                 </Callout>
               )}
           </Section>
-          {error && <Callout tone="danger">{error}</Callout>}
+          {error && (
+            <Callout tone="danger" title={t('Création impossible', 'Could not create')}>
+              {error}
+            </Callout>
+          )}
           <FormActions>
-            <Button type="submit" disabled={busy || !profileValid}>
+            <Button type="submit" disabled={busy}>
               {submitLabel}
             </Button>
             <Button asChild variant="outline">
               <Link href="/identities">{t('Annuler', 'Cancel')}</Link>
             </Button>
           </FormActions>
+          {!profileValid && (
+            <p className="muted">
+              {t('Complétez les champs indiqués pour créer le collaborateur.', 'Complete the fields shown to create the collaborator.')}
+            </p>
+          )}
         </div>
       </form>
       <Modal

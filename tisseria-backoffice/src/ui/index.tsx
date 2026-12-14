@@ -8,5 +8,6 @@ export * from './table';
 export * from './overlay';
 export * from './feedback';
 export * from './page';
+export * from './person';
 export * from './preferences';
 export * from './weave';

@@ -9,7 +9,7 @@ const pages = {
   invalidation: { path: '/docs/iam/backend/invalidation', fr: 'Invalidation des sessions', en: 'Session invalidation' },
   catalog: { path: '/docs/catalog', fr: 'Security Catalog', en: 'Security Catalog' },
   addModule: { path: '/docs/add-a-module', fr: 'Ajouter un module au catalogue', en: 'Add a catalog module' },
-  registerProduct: { path: '/docs/register-a-product', fr: 'Enregistrer un produit', en: 'Register a product' },
+  registerProduct: { path: '/docs/products/register-a-product', fr: 'Enregistrer un produit', en: 'Register a product' },
   playgroundRoles: { path: '/docs/playground/roles', fr: 'Playground : rôles', en: 'Playground: roles' },
   playgroundSignIn: { path: '/docs/playground/sign-in', fr: 'Playground : connexion et MFA', en: 'Playground: sign-in and MFA' },
 } as const;

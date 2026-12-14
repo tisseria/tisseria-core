@@ -37,10 +37,148 @@ export class PasswordRecoveryRequiredError extends Error {
   }
 }
 
+export class InvalidCredentialsError extends Error {
+  constructor() {
+    super('INVALID_CREDENTIALS');
+    this.name = 'InvalidCredentialsError';
+  }
+}
+
+export const UNEXPECTED_ERROR_REF = 'ERR-001';
+
+export class UnexpectedError extends Error {
+  readonly ref = UNEXPECTED_ERROR_REF;
+  constructor() {
+    super(UNEXPECTED_ERROR_REF);
+    this.name = 'UnexpectedError';
+  }
+}
+
+type Translate = (fr: string, en: string) => string;
+
+export function unexpectedErrorMessage(t: Translate) {
+  return t('Une erreur est survenue.', 'An unexpected error occurred.');
+}
+
+export function displayIamError(cause: unknown, t: Translate, fallback?: string): string {
+  if (cause instanceof InvalidCredentialsError) {
+    return t('Identifiants incorrects.', 'Incorrect email or password.');
+  }
+  if (cause instanceof ForbiddenError || isTechnicalForbidden(cause)) {
+    return t('Cette opération n’est pas autorisée.', 'This operation is not authorized.');
+  }
+  if (cause instanceof IamClientError) {
+    return iamClientMessage(cause, t);
+  }
+  if (cause instanceof UnexpectedError || isUnsafeClientError(cause)) {
+    return unexpectedErrorMessage(t);
+  }
+  if (cause instanceof Error && cause.message.trim()) {
+    return cause.message;
+  }
+  return fallback ?? unexpectedErrorMessage(t);
+}
+
+function iamClientMessage(cause: IamClientError, t: Translate): string {
+  switch (cause.code) {
+    case 'ACCESS_DENIED':
+    case 'INSUFFICIENT_SCOPE':
+      return t('Cette opération n’est pas autorisée.', 'This operation is not authorized.');
+    case 'MEMBERSHIP_CONFLICT':
+      return t(
+        'Un collaborateur avec ce nom d’usage ou cet email existe déjà sur ce client.',
+        'A collaborator with this display name or email already exists on this client.',
+      );
+    case 'UNKNOWN_ROLE':
+      return t('Un des rôles n’est pas enregistré pour ce produit.', 'One of the roles is not registered for this product.');
+    case 'UNKNOWN_PERMISSION':
+      return t('Une permission choisie n’est pas dans le catalogue de ce produit.', 'A selected permission is not in this product’s catalog.');
+    case 'ROLE_CONFLICT':
+      return t('Un rôle avec ce code ou ce nom existe déjà pour ce produit.', 'A role with this code or name already exists for this product.');
+    case 'INVALID_REQUEST':
+      return t('La demande n’est pas valide. Vérifiez les champs saisis.', 'The request is not valid. Check the fields you entered.');
+    case 'ACCESS_CONTEXT_UNAVAILABLE':
+      return t('L’invitation par email n’est pas disponible pour le moment.', 'Email invitation is not available right now.');
+    case 'GRANT_CONFLICT':
+      return t('Les accès ont changé pendant l’enregistrement. Réessayez.', 'Access changed while saving. Try again.');
+    default:
+      if (cause.message.trim() && !isUnsafeClientError(cause) && !isTechnicalForbidden(cause)) {
+        return cause.message;
+      }
+      return t('Cette opération n’est pas autorisée.', 'This operation is not authorized.');
+  }
+}
+
+function isTechnicalForbidden(cause: unknown): boolean {
+  const text = cause instanceof Error ? cause.message : String(cause ?? '');
+  return /outside grant administration scope|missing effective permission|expected authenticated jwt|invalid grant administration/i.test(
+    text,
+  );
+}
+
+function isUnsafeClientError(cause: unknown): boolean {
+  const text = cause instanceof Error ? cause.message : String(cause ?? '');
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith('{') ||
+    trimmed.startsWith('[') ||
+    /internal server error/i.test(trimmed) ||
+    /"timestamp"\s*:/.test(trimmed) ||
+    /"path"\s*:/.test(trimmed) ||
+    /Request failed \(5\d\d\)/.test(trimmed) ||
+    trimmed === UNEXPECTED_ERROR_REF
+  );
+}
+
+function isUnexpectedFailure(response: Response, body: Record<string, unknown> | null): boolean {
+  if (response.status >= 500) return true;
+  if (body?.code === 'UNEXPECTED_ERROR' || body?.errorRef === UNEXPECTED_ERROR_REF) return true;
+  if (typeof body?.error === 'string' && /internal server error/i.test(body.error)) return true;
+  if (typeof body?.status === 'number' && body.status >= 500) return true;
+  if (typeof body?.timestamp === 'string' && typeof body?.path === 'string') return true;
+  return false;
+}
+
+async function iamFetch(input: string, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has('X-Tisseria-Product')) {
+    const product = selectedProductCode();
+    if (product) headers.set('X-Tisseria-Product', product);
+  }
+  try {
+    return await globalThis.fetch(input, { ...init, headers });
+  } catch {
+    throw new UnexpectedError();
+  }
+}
+
+const storedProductKey = 'tisseria.product';
+
+export function selectedProductCode(): string {
+  if (typeof sessionStorage !== 'undefined') {
+    const stored = sessionStorage.getItem(storedProductKey)?.trim().toLowerCase();
+    if (stored) return stored;
+  }
+  return (process.env.NEXT_PUBLIC_PRODUCT_CODE ?? 'tisseria').trim().toLowerCase() || 'tisseria';
+}
+
+export function rememberProduct(product: string) {
+  const code = product.trim().toLowerCase();
+  if (!code) return;
+  sessionStorage.setItem(storedProductKey, code);
+}
+
+/** A new sign-in must not reuse the previous product or client. */
+export function forgetStoredContext() {
+  sessionStorage.removeItem(storedProductKey);
+  sessionStorage.removeItem(sessionKeys.tenant);
+}
+
 export function iamConfig() {
   return {
     gatewayBaseUrl: (process.env.NEXT_PUBLIC_GATEWAY_BASE_URL ?? '').replace(/\/$/, ''),
-    productCode: (process.env.NEXT_PUBLIC_PRODUCT_CODE ?? 'tisseria').trim() || 'tisseria',
+    productCode: (process.env.NEXT_PUBLIC_PRODUCT_CODE ?? 'tisseria').trim().toLowerCase() || 'tisseria',
     defaultTenantId: (process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID ?? 'local').trim() || 'local',
     docsBaseUrl: (process.env.NEXT_PUBLIC_DOCS_BASE_URL ?? '').replace(/\/$/, ''),
   };
@@ -69,30 +207,46 @@ function productPath(suffix: string): string {
 
 async function parseIamFailure(response: Response, bodyOverride?: Record<string, unknown> | null) {
   const body = bodyOverride ?? ((await response.json().catch(() => null)) as Record<string, unknown> | null);
+  if (isUnexpectedFailure(response, body)) {
+    return { unexpected: true as const, message: UNEXPECTED_ERROR_REF };
+  }
   if (body?.status === 'AUTHENTICATION_FAILED' && body.error && typeof body.error === 'object') {
     const err = body.error as { code?: string; message?: string };
-    const code = err.code ? ` (${err.code})` : '';
-    return { message: (err.message ?? 'Authentication failed') + code, code: err.code };
+    if (err.code === 'IDENTITY_PROVIDER_ERROR' || isUnsafeClientError(new Error(err.message ?? ''))) {
+      return { unexpected: true as const, message: UNEXPECTED_ERROR_REF };
+    }
+    return { message: err.message ?? 'Authentication failed', code: err.code };
   }
-  if (body?.message && typeof body.message === 'string') return { message: body.message };
-  return { message: `Request failed (${response.status}).` };
+  if (body?.message && typeof body.message === 'string' && !isUnsafeClientError(new Error(body.message))) {
+    return { message: body.message, code: typeof body.code === 'string' ? body.code : undefined };
+  }
+  return { unexpected: true as const, message: UNEXPECTED_ERROR_REF };
 }
 
-async function readIamError(response: Response): Promise<string> {
-  return (await parseIamFailure(response)).message;
+async function rejectIam(response: Response, bodyOverride?: Record<string, unknown> | null, username?: string): Promise<never> {
+  const failure = await parseIamFailure(response, bodyOverride);
+  if (failure.unexpected) throw new UnexpectedError();
+  if (failure.code === 'PASSWORD_RESET_REQUIRED' && username) {
+    throw new PasswordRecoveryRequiredError(username);
+  }
+  if (response.status === 401 || failure.code === 'INVALID_CREDENTIALS') {
+    throw new InvalidCredentialsError();
+  }
+  if (response.status === 403 || failure.code === 'ACCESS_DENIED' || failure.code === 'INSUFFICIENT_SCOPE') {
+    throw new ForbiddenError();
+  }
+  throw new IamClientError(failure.code, failure.message);
 }
 
 export async function submitLogin(username: string, password: string): Promise<HumanLoginResponse> {
-  const response = await fetch(authPath('/login'), {
+  const response = await iamFetch(authPath('/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ username, password, productCode: iamConfig().productCode }),
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    const failure = await parseIamFailure(response, body);
-    if (failure.code === 'PASSWORD_RESET_REQUIRED') throw new PasswordRecoveryRequiredError(username);
-    throw new Error(failure.message);
+    await rejectIam(response, body, username);
   }
   return pickLoginFields(await response.json());
 }
@@ -109,44 +263,44 @@ export async function respondToChallenge(
   challengeId: string,
   fields: { newPassword?: string; code?: string; method?: string },
 ): Promise<HumanLoginResponse> {
-  const response = await fetch(authPath(`/login/challenges/${encodeURIComponent(challengeId)}/respond`), {
+  const response = await iamFetch(authPath(`/login/challenges/${encodeURIComponent(challengeId)}/respond`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ productCode: iamConfig().productCode, ...fields }),
   });
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
   return pickLoginFields(await response.json());
 }
 
 export async function passwordForgot(username: string): Promise<void> {
-  const response = await fetch(authPath('/password/forgot'), {
+  const response = await iamFetch(authPath('/password/forgot'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ username, productCode: iamConfig().productCode }),
   });
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
 }
 
 export async function passwordConfirm(username: string, code: string, newPassword: string): Promise<void> {
-  const response = await fetch(authPath('/password/confirm'), {
+  const response = await iamFetch(authPath('/password/confirm'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ username, code, newPassword, productCode: iamConfig().productCode }),
   });
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
 }
 
 export async function totpEnroll(accessToken: string): Promise<{ secretCode: string }> {
-  const response = await fetch(authPath('/mfa/totp/enroll'), {
+  const response = await iamFetch(authPath('/mfa/totp/enroll'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
   });
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
   return (await response.json()) as { secretCode: string };
 }
 
 export async function totpVerify(accessToken: string, code: string): Promise<void> {
-  const response = await fetch(authPath('/mfa/totp/verify'), {
+  const response = await iamFetch(authPath('/mfa/totp/verify'), {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -155,15 +309,15 @@ export async function totpVerify(accessToken: string, code: string): Promise<voi
     },
     body: JSON.stringify({ code }),
   });
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
 }
 
 export async function reportCompromise(accessToken: string): Promise<void> {
-  const response = await fetch(authPath('/security/compromise'), {
+  const response = await iamFetch(authPath('/security/compromise'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
 }
 
 export class ConsoleAccessDeniedError extends Error {
@@ -173,17 +327,23 @@ export class ConsoleAccessDeniedError extends Error {
   }
 }
 
-export async function fetchMyEffectiveAccess(accessToken: string, tenantId: string): Promise<EffectiveAccessContext> {
-  const response = await fetch(accessPath(`/context/me/${encodeURIComponent(tenantId)}`), {
+export async function fetchMyEffectiveAccess(
+  accessToken: string,
+  tenantId: string,
+  productCode?: string,
+): Promise<EffectiveAccessContext> {
+  const product = productCode?.trim().toLowerCase();
+  const response = await iamFetch(accessPath(`/context/me/${encodeURIComponent(tenantId)}`), {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
       'X-Tisseria-Tenant-Id': tenantId,
+      ...(product ? { 'X-Tisseria-Product': product } : {}),
     },
   });
   if (response.status === 401) throw new SessionExpiredError();
   if (response.status === 403) throw new ConsoleAccessDeniedError();
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (!response.ok) await rejectIam(response);
   return (await response.json()) as EffectiveAccessContext;
 }
 
@@ -195,19 +355,32 @@ export class SessionExpiredError extends Error {
 }
 
 export class ForbiddenError extends Error {
-  constructor(message: string) {
-    super(message);
+  readonly code = 'ACCESS_DENIED';
+  constructor() {
+    super('ACCESS_DENIED');
     this.name = 'ForbiddenError';
+  }
+}
+
+export class IamClientError extends Error {
+  constructor(
+    readonly code: string | undefined,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'IamClientError';
   }
 }
 
 export type AuthenticatedUser = {
   authenticated: boolean;
-  userId: string;
+  membershipId?: string | null;
   preferredUsername?: string | null;
   membershipUsername?: string | null;
   email?: string | null;
   username?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   productCode: string;
 };
 
@@ -237,7 +410,7 @@ export async function fetchProductGrantDecision(
 ): Promise<boolean> {
   const query = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
   const body = await iamJson<{ allowed: boolean }>(
-    await fetch(accessPath(`/grant-decisions/${encodeURIComponent(targetProductId)}${query}`), {
+    await iamFetch(accessPath(`/grant-decisions/${encodeURIComponent(targetProductId)}${query}`), {
       headers: bearer(accessToken),
     }),
   );
@@ -246,7 +419,7 @@ export async function fetchProductGrantDecision(
 
 export async function listRegisteredProducts(accessToken: string): Promise<string[]> {
   const { productCodes } = await iamJson<{ productCodes: string[] }>(
-    await fetch(productPath('/v1/products'), { headers: bearer(accessToken) }),
+    await iamFetch(productPath('/v1/products'), { headers: bearer(accessToken) }),
   );
   return productCodes;
 }
@@ -266,11 +439,11 @@ function productGrantPath({ sourceProductId, subject, targetProductId }: Product
 }
 
 export async function getProductGrant(accessToken: string, key: ProductGrantKey): Promise<ProductGrant> {
-  return iamJson(await fetch(productGrantPath(key), { headers: bearer(accessToken), cache: 'no-store' }));
+  return iamJson(await iamFetch(productGrantPath(key), { headers: bearer(accessToken), cache: 'no-store' }));
 }
 
 export async function replaceProductGrant(accessToken: string, key: ProductGrantKey, grant: ProductGrant): Promise<ProductGrant> {
-  const response = await fetch(productGrantPath(key), {
+  const response = await iamFetch(productGrantPath(key), {
     method: 'PUT',
     headers: bearer(accessToken, true),
     body: JSON.stringify(grant),
@@ -286,7 +459,7 @@ export type Membership = {
   externalId: string;
   roles: string[];
   state: 'INVITED' | 'ACTIVATION_PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
-  origin: 'ACCOUNT_OPENING' | 'GRANTED';
+  origin: 'ACCOUNT_OPENING' | 'GRANTED' | 'PLATFORM_GRANT';
   username?: string | null;
   firstName?: string | null;
   lastName?: string | null;
@@ -295,6 +468,27 @@ export type Membership = {
   createdAt?: string | null;
   lastLoginAt?: string | null;
   emailVerified?: boolean | null;
+  phoneVerified?: boolean | null;
+};
+
+export type PersonSeat = {
+  membershipId: string;
+  productId: string;
+  tenantId: string;
+  roles: string[];
+  state: Membership['state'];
+  origin: Membership['origin'];
+};
+
+export type PersonSeats = {
+  externalId: string;
+  username?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  email?: string | null;
+  phoneNumber?: string | null;
+  phoneVerified?: boolean | null;
+  seats: PersonSeat[];
 };
 
 export type ProductRoleSummary = {
@@ -324,8 +518,12 @@ function bearer(accessToken: string, json = false): HeadersInit {
 
 async function iamJson<T>(response: Response): Promise<T> {
   if (response.status === 401) throw new SessionExpiredError();
-  if (response.status === 403) throw new ForbiddenError(await readIamError(response));
-  if (!response.ok) throw new Error(await readIamError(response));
+  if (response.status === 403) {
+    const failure = await parseIamFailure(response);
+    if (failure.unexpected) throw new UnexpectedError();
+    throw new ForbiddenError();
+  }
+  if (!response.ok) await rejectIam(response);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -334,35 +532,44 @@ function tenantPath(tenantId: string, suffix: string): string {
   return productPath(`/tenants/${encodeURIComponent(tenantId)}${suffix}`);
 }
 
-export async function fetchMe(accessToken: string): Promise<AuthenticatedUser> {
-  return iamJson(await fetch(authPath('/me'), { headers: bearer(accessToken) }));
+export async function fetchMe(accessToken: string, tenantId?: string): Promise<AuthenticatedUser> {
+  const tenant = tenantId?.trim();
+  return iamJson(
+    await iamFetch(authPath('/me'), {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+        ...(tenant ? { 'X-Tisseria-Tenant-Id': tenant } : {}),
+      },
+    }),
+  );
 }
 
 export async function logout(accessToken: string): Promise<void> {
-  await iamJson<void>(await fetch(authPath('/logout'), { method: 'POST', headers: bearer(accessToken) }));
+  await iamJson<void>(await iamFetch(authPath('/logout'), { method: 'POST', headers: bearer(accessToken) }));
 }
 
 export async function fetchProductCatalog(accessToken: string, productCode = iamConfig().productCode): Promise<ProductCatalog> {
-  const specific = await fetch(productPath(`/api/v1/products/${encodeURIComponent(productCode)}/permissions`), {
+  const specific = await iamFetch(productPath(`/api/v1/products/${encodeURIComponent(productCode)}/permissions`), {
     headers: bearer(accessToken),
   });
   if (specific.ok) return (await specific.json()) as ProductCatalog;
   if (productCode === iamConfig().productCode) {
-    return iamJson(await fetch(productPath('/v1/products/permissions'), { headers: bearer(accessToken) }));
+    return iamJson(await iamFetch(productPath('/v1/products/permissions'), { headers: bearer(accessToken) }));
   }
-  throw new Error(await readIamError(specific));
+  return rejectIam(specific);
 }
 
 export async function listMemberships(accessToken: string, tenantId: string): Promise<Membership[]> {
   const body = await iamJson<{ memberships: Membership[] }>(
-    await fetch(tenantPath(tenantId, '/memberships'), { headers: bearer(accessToken) }),
+    await iamFetch(tenantPath(tenantId, '/memberships'), { headers: bearer(accessToken) }),
   );
   return body.memberships;
 }
 
 export async function getMembership(accessToken: string, tenantId: string, membershipId: string): Promise<Membership> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}`), { headers: bearer(accessToken) }),
+    await iamFetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}`), { headers: bearer(accessToken) }),
   );
 }
 
@@ -397,7 +604,7 @@ export async function createCollaborator(
   payload: CreateCollaboratorPayload,
 ): Promise<CreateCollaboratorResult> {
   return iamJson(
-    await fetch(tenantPath(tenantId, '/collaborators'), {
+    await iamFetch(tenantPath(tenantId, '/collaborators'), {
       method: 'POST',
       headers: bearer(accessToken, true),
       body: JSON.stringify(payload),
@@ -412,7 +619,7 @@ export async function createMembership(
   roles: string[],
 ): Promise<Membership> {
   return iamJson(
-    await fetch(tenantPath(tenantId, '/memberships'), {
+    await iamFetch(tenantPath(tenantId, '/memberships'), {
       method: 'POST',
       headers: bearer(accessToken, true),
       body: JSON.stringify({ externalId, roles }),
@@ -427,8 +634,31 @@ export async function membershipAction(
   action: 'suspend' | 'activate' | 'remove',
 ): Promise<Membership> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/${action}`), {
+    await iamFetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/${action}`), {
       method: 'POST',
+      headers: bearer(accessToken),
+    }),
+  );
+}
+
+export async function updateMembershipProfile(
+  accessToken: string,
+  tenantId: string,
+  membershipId: string,
+  profile: { firstName: string; lastName: string; phoneNumber?: string },
+): Promise<Membership> {
+  return iamJson(
+    await iamFetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/profile`), {
+      method: 'PATCH',
+      headers: bearer(accessToken, true),
+      body: JSON.stringify(profile),
+    }),
+  );
+}
+
+export async function listMembershipSeats(accessToken: string, tenantId: string, membershipId: string): Promise<PersonSeats> {
+  return iamJson(
+    await iamFetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/seats`), {
       headers: bearer(accessToken),
     }),
   );
@@ -441,7 +671,7 @@ export async function replaceMembershipRoles(
   roles: string[],
 ): Promise<Membership> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/roles`), {
+    await iamFetch(tenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/roles`), {
       method: 'POST',
       headers: bearer(accessToken, true),
       body: JSON.stringify({ roles }),
@@ -451,14 +681,14 @@ export async function replaceMembershipRoles(
 
 export async function listRoles(accessToken: string, tenantId: string): Promise<ProductRoleSummary[]> {
   const body = await iamJson<{ roles: ProductRoleSummary[] }>(
-    await fetch(tenantPath(tenantId, '/roles'), { headers: bearer(accessToken) }),
+    await iamFetch(tenantPath(tenantId, '/roles'), { headers: bearer(accessToken) }),
   );
   return body.roles;
 }
 
 export async function getRole(accessToken: string, tenantId: string, roleCode: string): Promise<ProductRole> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/roles/${encodeURIComponent(roleCode)}`), { headers: bearer(accessToken) }),
+    await iamFetch(tenantPath(tenantId, `/roles/${encodeURIComponent(roleCode)}`), { headers: bearer(accessToken) }),
   );
 }
 
@@ -468,7 +698,7 @@ export async function createRole(
   body: { code: string; name: string; description?: string; permissions: string[] },
 ): Promise<ProductRole> {
   return iamJson(
-    await fetch(tenantPath(tenantId, '/roles'), {
+    await iamFetch(tenantPath(tenantId, '/roles'), {
       method: 'POST',
       headers: bearer(accessToken, true),
       body: JSON.stringify(body),
@@ -483,7 +713,7 @@ export async function replaceRole(
   body: { name: string; description?: string; permissions: string[] },
 ): Promise<ProductRole> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/roles/${encodeURIComponent(roleCode)}`), {
+    await iamFetch(tenantPath(tenantId, `/roles/${encodeURIComponent(roleCode)}`), {
       method: 'PUT',
       headers: bearer(accessToken, true),
       body: JSON.stringify(body),
@@ -533,7 +763,7 @@ export async function listTargetProductRoles(
   targetProductId: string,
 ): Promise<CollaboratorRoleOption[]> {
   const body = await iamJson<{ productId: string; roles: CollaboratorRoleOption[] }>(
-    await fetch(tenantPath(tenantId, `/products/${encodeURIComponent(targetProductId)}/roles`), {
+    await iamFetch(tenantPath(tenantId, `/products/${encodeURIComponent(targetProductId)}/roles`), {
       headers: bearer(accessToken),
     }),
   );
@@ -546,7 +776,7 @@ export async function getCollaboratorProductAccess(
   subject: string,
 ): Promise<CollaboratorProductAccess> {
   return iamJson(
-    await fetch(tenantPath(tenantId, `/collaborators/${encodeURIComponent(subject)}/product-access`), {
+    await iamFetch(tenantPath(tenantId, `/collaborators/${encodeURIComponent(subject)}/product-access`), {
       headers: bearer(accessToken),
     }),
   );
@@ -561,7 +791,7 @@ export async function updateCollaboratorTenantAccess(
   body: { enabled: boolean; roles: string[] },
 ): Promise<CollaboratorProductAccess> {
   return iamJson(
-    await fetch(
+    await iamFetch(
       tenantPath(
         tenantId,
         `/collaborators/${encodeURIComponent(subject)}/product-access/${encodeURIComponent(targetProductId)}/tenants/${encodeURIComponent(targetTenantId)}`,

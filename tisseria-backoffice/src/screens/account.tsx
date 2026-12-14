@@ -5,6 +5,7 @@ import { Languages, LogOut, Moon, Sun } from 'lucide-react';
 import { Button, Callout, ConfirmDialog, CopyButton, FormActions, FormField, Input, PageHeader, Section, usePreferences, useToast } from '@/src/ui';
 import { useConsole } from '@/src/console/context';
 import { guides } from '@/src/console/docs';
+import { verificationCodeError } from '@/src/console/format';
 import { reportCompromise, totpEnroll, totpVerify } from '@/src/iam/client';
 
 export function SecurityScreen() {
@@ -14,6 +15,7 @@ export function SecurityScreen() {
   const [secret, setSecret] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [codeError, setCodeError] = React.useState('');
   const [enabled, setEnabled] = React.useState(false);
   const [confirmCompromise, setConfirmCompromise] = React.useState(false);
 
@@ -57,10 +59,13 @@ export function SecurityScreen() {
               className="stack-md"
               onSubmit={(event) => {
                 event.preventDefault();
-                const code = String(new FormData(event.currentTarget).get('code') ?? '').trim();
+                const code = String(new FormData(event.currentTarget).get('code') ?? '');
+                const nextCode = verificationCodeError(code, t);
+                setCodeError(nextCode);
                 setError('');
+                if (nextCode) return;
                 setBusy(true);
-                totpVerify(token, code)
+                totpVerify(token, code.trim())
                   .then(() => {
                     setSecret('');
                     setEnabled(true);
@@ -78,8 +83,8 @@ export function SecurityScreen() {
                 </div>
                 <p className="form-help">{t('Affichée uniquement pendant la configuration. Ne la partagez pas.', 'Shown only during setup. Do not share it.')}</p>
               </div>
-              <FormField label={t('Code de vérification', 'Verification code')} htmlFor="enroll-code">
-                <Input id="enroll-code" name="code" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={8} style={{ maxWidth: 200 }} />
+              <FormField label={t('Code de vérification', 'Verification code')} htmlFor="enroll-code" error={codeError || undefined}>
+                <Input id="enroll-code" name="code" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={8} style={{ maxWidth: 200 }} aria-invalid={codeError ? true : undefined} />
               </FormField>
               <FormActions>
                 <Button type="submit" disabled={busy}>

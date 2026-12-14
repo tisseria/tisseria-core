@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import { BookOpen, Languages, Moon, Sun } from 'lucide-react';
-import { HeroWave, usePreferences } from '@/src/ui';
+import { usePreferences } from '@/src/ui';
 import { docUrl } from '@/src/console/docs';
 import type { SignOutReason } from '@/src/console/context';
-import { PasswordScreen, SignInScreen, type PendingChallenge } from '@/src/components/auth-screens';
+import { invalidCredentialsMessage, PasswordScreen, SignInScreen, type PendingChallenge } from '@/src/components/auth-screens';
 
 export function LoginGate({ onAuthenticated, notice = '' }: { onAuthenticated: (token: string) => void; notice?: SignOutReason | string }) {
   const { t, dark, en, toggleTheme, toggleLanguage } = usePreferences();
@@ -16,10 +16,35 @@ export function LoginGate({ onAuthenticated, notice = '' }: { onAuthenticated: (
 
   const noticeText =
     notice === 'CONSOLE_ACCESS_DENIED'
-      ? t('Ce compte n’a pas accès à la console pour ce client.', 'This account has no console access for this client.')
+      ? invalidCredentialsMessage(t)
       : notice === 'SESSION_EXPIRED'
         ? t('Votre session a expiré. Reconnectez-vous.', 'Your session expired. Sign in again.')
         : notice;
+
+  const story =
+    pending != null
+      ? {
+          kicker: t('VÉRIFICATION', 'VERIFICATION'),
+          title: t('Encore une étape.', 'One more step.'),
+          lead: t('Confirmez qu’il s’agit bien de vous, puis la console s’ouvre.', 'Confirm it is you, then the console opens.'),
+        }
+      : mode === 'signin'
+        ? {
+            kicker: t('CONSOLE', 'CONSOLE'),
+            title: t('Ouvrez la console.', 'Open the console.'),
+            lead: t(
+              'Administrez les produits et les services Tisseria (IAM, Payment, …).',
+              'Administer Tisseria products and services (IAM, Payment, and more).',
+            ),
+          }
+        : {
+            kicker: t('COMPTE', 'ACCOUNT'),
+            title: t('Retrouvez l’accès.', 'Find your way back.'),
+            lead: t(
+              'Un code arrive par e-mail. Quelques instants plus tard, vous choisissez un nouveau mot de passe.',
+              'A code arrives by email. A moment later, you choose a new password.',
+            ),
+          };
 
   return (
     <div className="gate">
@@ -27,7 +52,6 @@ export function LoginGate({ onAuthenticated, notice = '' }: { onAuthenticated: (
         <a className="brand-mark" href="/" aria-label="Tisseria">
           <img src="/logo-light.svg" alt="Tisseria" />
         </a>
-        <span className="universe-chip">CONSOLE_</span>
         <div className="grow" />
         {developers && (
           <a className="mast-btn" href={developers} target="_blank" rel="noreferrer">
@@ -43,44 +67,43 @@ export function LoginGate({ onAuthenticated, notice = '' }: { onAuthenticated: (
           {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
         </button>
       </header>
-      <div className="gate-body">
-        <header className="page-header">
-          <HeroWave className="page-header-wave" />
-          <div className="page-header-body" style={{ marginTop: 0 }}>
-            <div>
-              <h1>{t('Console d’administration', 'Administration console')}</h1>
-              <p className="lead">{t('Identités, rôles et accès de vos produits Tisseria.', 'Identities, roles and access for your Tisseria products.')}</p>
-            </div>
-          </div>
-        </header>
-        <main className="gate-panel">
-          {mode === 'signin' ? (
-            <>
+      <div className="gate-stage">
+        <img className="gate-art" src="/weave.jpg" alt="" />
+        <div className="gate-inner">
+          <section className="gate-copy">
+            <p className="gate-kicker">{story.kicker}</p>
+            <h1>{story.title}</h1>
+            <p className="gate-lead">{story.lead}</p>
+            <ul className="gate-pillars">
+              <li>IAM</li>
+              <li>Payment</li>
+              <li>Notification</li>
+              <li>Job</li>
+            </ul>
+          </section>
+          <main className="gate-panel">
+            {mode === 'signin' ? (
               <SignInScreen
                 notice={noticeText}
                 pending={pending}
                 onPending={setPending}
                 onAuthenticated={onAuthenticated}
+                onForgot={() => setMode('forgot')}
                 onRecoveryRequired={(username) => {
                   setEmailHint(username);
                   setMode('recovery');
                 }}
               />
-              {!pending && (
-                <button className="btn ghost sm" type="button" onClick={() => setMode('forgot')}>
-                  {t('Mot de passe oublié ?', 'Forgot password?')}
+            ) : (
+              <>
+                <PasswordScreen startOnConfirm={mode === 'recovery'} prefillEmail={emailHint} requiredByLogin={mode === 'recovery'} />
+                <button className="btn ghost sm gate-back" type="button" onClick={() => setMode('signin')}>
+                  {t('Retour à la connexion', 'Back to sign in')}
                 </button>
-              )}
-            </>
-          ) : (
-            <>
-              <PasswordScreen startOnConfirm={mode === 'recovery'} prefillEmail={emailHint} requiredByLogin={mode === 'recovery'} />
-              <button className="btn ghost sm" type="button" onClick={() => setMode('signin')}>
-                {t('Retour à la connexion', 'Back to sign in')}
-              </button>
-            </>
-          )}
-        </main>
+              </>
+            )}
+          </main>
+        </div>
       </div>
     </div>
   );

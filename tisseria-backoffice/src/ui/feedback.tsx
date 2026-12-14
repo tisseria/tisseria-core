@@ -99,6 +99,20 @@ export function useToast() {
   return React.useContext(ToastContext);
 }
 
+export function shortenId(value: string, head = 6, tail = 4): string {
+  if (value.length <= head + tail + 1) return value;
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
+}
+
+export function IdCopy({ value, label }: { value: string; label: string }) {
+  return (
+    <span className="id-copy">
+      <code title={value}>{shortenId(value)}</code>
+      <CopyButton value={value} label={label} />
+    </span>
+  );
+}
+
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const { t } = usePreferences();
   const [copied, setCopied] = React.useState(false);
