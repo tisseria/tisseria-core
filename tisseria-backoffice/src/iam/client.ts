@@ -146,6 +146,10 @@ async function iamFetch(input: string, init?: RequestInit): Promise<Response> {
     const product = selectedProductCode();
     if (product) headers.set('X-Tisseria-Product', product);
   }
+  if (!headers.has('X-Tisseria-Tenant-Id')) {
+    const tenant = selectedTenantId();
+    if (tenant) headers.set('X-Tisseria-Tenant-Id', tenant);
+  }
   try {
     return await globalThis.fetch(input, { ...init, headers });
   } catch {
@@ -161,6 +165,11 @@ export function selectedProductCode(): string {
     if (stored) return stored;
   }
   return (process.env.NEXT_PUBLIC_PRODUCT_CODE ?? 'tisseria').trim().toLowerCase() || 'tisseria';
+}
+
+function selectedTenantId(): string {
+  if (typeof sessionStorage === 'undefined') return '';
+  return sessionStorage.getItem(sessionKeys.tenant)?.trim() ?? '';
 }
 
 export function rememberProduct(product: string) {
