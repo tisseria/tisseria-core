@@ -1,5 +1,6 @@
 package com.tisseria.iam.lib.authz
 
+import com.tisseria.iam.lib.jwt.TisseriaJwtClaimNames
 import org.aspectj.lang.ProceedingJoinPoint
 import org.aspectj.lang.annotation.Around
 import org.aspectj.lang.annotation.Aspect
@@ -7,6 +8,8 @@ import org.aspectj.lang.reflect.MethodSignature
 import org.springframework.aop.support.AopUtils
 import org.springframework.core.DefaultParameterNameDiscoverer
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 
 @Aspect
 class EffectivePermissionsAspect(
@@ -38,7 +41,7 @@ class EffectivePermissionsAspect(
         is String -> value
         else -> ""
       }
-    val tenant = argument("tenantId").trim()
+    val tenant = argument("tenantId").trim().let { if (eligibility == null) signedTenant(it) else it }
     val optionalTenant = all?.allowOptionalTenant == true && eligibility != null
     val allowMissingTenant = any?.allowMissingTenant == true
     if (tenant.isBlank() && !allowMissingTenant && !optionalTenant) throw AccessDeniedException("Missing tenant context")
@@ -74,5 +77,13 @@ class EffectivePermissionsAspect(
       checker.assertGranted(permissions, tenant, all?.allowWithoutMembership == true, match)
     }
     return joinPoint.proceed()
+  }
+
+  private fun signedTenant(argument: String): String {
+    val jwt = (SecurityContextHolder.getContext().authentication as? JwtAuthenticationToken)?.token ?: return argument
+    val signed = jwt.getClaimAsString(TisseriaJwtClaimNames.TENANT_ID)?.trim().orEmpty()
+    if (signed.isEmpty()) return argument
+    if (argument.isNotEmpty() && argument != signed) throw AccessDeniedException("Tenant does not match token")
+    return signed
   }
 }

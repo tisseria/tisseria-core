@@ -17,6 +17,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.EnableAspectJAutoProxy
 import org.springframework.security.oauth2.jwt.JwtDecoder
+import org.springframework.web.client.RestClient
 
 @AutoConfiguration
 @EnableAspectJAutoProxy(proxyTargetClass = true)
@@ -29,8 +30,11 @@ class TisseriaSecurityAutoConfiguration {
     name = ["gateway-base-url"],
   )
   @ConditionalOnMissingBean(IamAccountClient::class)
-  fun iamAccountClient(properties: TisseriaSecurityProperties): IamAccountClient =
-    GatewayIamAccountClient(properties.account.gatewayBaseUrl)
+  fun iamAccountClient(
+    properties: TisseriaSecurityProperties,
+    restClientBuilder: RestClient.Builder,
+  ): IamAccountClient =
+    GatewayIamAccountClient(properties.account.gatewayBaseUrl, restClientBuilder)
 
   @Bean
   @ConditionalOnMissingBean(EffectivePermissionChecker::class)

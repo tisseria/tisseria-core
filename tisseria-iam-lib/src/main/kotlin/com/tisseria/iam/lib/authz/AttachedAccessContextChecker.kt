@@ -20,7 +20,7 @@ class AttachedAccessContextChecker(
     allowWithoutMembership: Boolean,
     match: PermissionMatch,
   ) {
-    rememberAttachedHeader()
+    if (!rememberAttachedHeader()) throw AccessDeniedException("Access context does not match token")
     val jwt = currentJwt() ?: throw AccessDeniedException("Expected JWT authentication")
     if (jwt.getClaimAsString(TisseriaJwtClaimNames.CALLER_TYPE) != HUMAN_CALLER) {
       throw AccessDeniedException("Missing access context")
@@ -39,22 +39,29 @@ class AttachedAccessContextChecker(
       throw AccessDeniedException("Missing access context")
     }
     if (!permits(line.effectivePermissions, required, match)) {
-      throw AccessDeniedException("Missing effective permission")
+      val missing = required.filter { it !in line.effectivePermissions }.sorted()
+      throw AccessDeniedException("Missing effective permission: ${missing.joinToString(",")}")
     }
   }
 
-  private fun rememberAttachedHeader() {
-    val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request ?: return
+  /** Returns false when the attached context contradicts the tenant or membership signed in the token. */
+  private fun rememberAttachedHeader(): Boolean {
+    val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request ?: return true
     val raw = request.getHeader(HEADER)?.trim().orEmpty()
-    if (raw.isEmpty()) return
-    val jwt = currentJwt() ?: return
-    if (jwt.getClaimAsString(TisseriaJwtClaimNames.CALLER_TYPE) != HUMAN_CALLER) return
+    if (raw.isEmpty()) return true
+    val jwt = currentJwt() ?: return true
+    if (jwt.getClaimAsString(TisseriaJwtClaimNames.CALLER_TYPE) != HUMAN_CALLER) return true
     val subject = jwt.subject?.trim().orEmpty()
     val product = jwt.getClaimAsString(TisseriaJwtClaimNames.PRODUCT_ID)?.trim()?.lowercase().orEmpty()
-    if (subject.isEmpty() || product.isEmpty()) return
-    val parsed = parse(raw) ?: return
-    if (parsed.productId != product) return
+    if (subject.isEmpty() || product.isEmpty()) return true
+    val parsed = parse(raw) ?: return true
+    if (parsed.productId != product) return true
+    val signedTenant = jwt.getClaimAsString(TisseriaJwtClaimNames.TENANT_ID)?.trim().orEmpty()
+    val signedMembership = jwt.getClaimAsString(TisseriaJwtClaimNames.USER_ID)?.trim().orEmpty()
+    if (signedTenant.isNotEmpty() && signedTenant != parsed.tenantId) return false
+    if (signedTenant.isNotEmpty() && signedMembership.isNotEmpty() && signedMembership != parsed.membershipId) return false
     cache.put(product, subject, parsed)
+    return true
   }
 
   private fun parse(json: String): AttachedAccessContext? {

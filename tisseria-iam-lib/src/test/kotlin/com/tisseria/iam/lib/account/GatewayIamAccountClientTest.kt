@@ -125,6 +125,99 @@ class GatewayIamAccountClientTest {
   }
 
   @Test
+  fun `collaborator creation sends the profile with the caller token`() {
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/tenants/TFY-A-9G/collaborators") { exchange ->
+      val body = exchange.requestBody.readBytes().decodeToString()
+      assertThat(body).contains(""""username":"jean.martin"""")
+      assertThat(body).contains(""""firstName":"Jean"""")
+      assertThat(body).contains(""""lastName":"Martin"""")
+      assertThat(body).contains(""""roles":["RRR"]""")
+      assertThat(exchange.requestHeaders.getFirst("Authorization")).isEqualTo("Bearer internal-token")
+      assertThat(exchange.requestHeaders.getFirst("X-Tisseria-Product")).isEqualTo("escalia")
+      write(
+        exchange,
+        201,
+        """{"membership":{"membershipId":"MJ3W-CCWY-Q21","username":"jean.martin","firstName":"Jean","lastName":"Martin"},"loginUsername":"jean.martin@example.com","identityCreated":true,"invitationSent":false,"temporaryPassword":"once"}""",
+      )
+    }
+    server.start()
+    try {
+      val created =
+        client(server).createCollaborator(
+          accessToken = "Bearer internal-token",
+          tenantId = "TFY-A-9G",
+          collaborator = NewCollaborator("jean.martin", "Jean", "Martin", "jean.martin@example.com", setOf("RRR")),
+          productCode = "escalia",
+        )
+      assertThat(created.membershipId).isEqualTo("MJ3W-CCWY-Q21")
+      assertThat(created.username).isEqualTo("jean.martin")
+      assertThat(created.firstName).isEqualTo("Jean")
+      assertThat(created.lastName).isEqualTo("Martin")
+      assertThat(created.loginUsername).isEqualTo("jean.martin@example.com")
+      assertThat(created.identityCreated).isTrue()
+      assertThat(created.temporaryPassword).isEqualTo("once")
+      assertThat(created.toString()).doesNotContain("once")
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun `a refused collaborator creation keeps the token out of the error`() {
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/tenants/local/collaborators") { exchange ->
+      exchange.requestBody.readBytes()
+      write(exchange, 409, """{"code":"UNKNOWN_ROLE"}""")
+    }
+    server.start()
+    try {
+      assertThatThrownBy {
+        client(server).createCollaborator(
+          accessToken = "internal-token",
+          tenantId = "local",
+          collaborator = NewCollaborator("jean.martin", "Jean", "Martin", "jean.martin@example.com", setOf("RRR")),
+        )
+      }
+        .isInstanceOf(IamAccountException::class.java)
+        .hasMessage("Collaborator creation failed with status 409 (UNKNOWN_ROLE)")
+        .hasMessageNotContaining("internal-token")
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
+  fun `the collaborator list drops platform grants and keeps seats created on the product`() {
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/tenants/TFY/memberships") { exchange ->
+      assertThat(exchange.requestMethod).isEqualTo("GET")
+      assertThat(exchange.requestHeaders.getFirst("Authorization")).isEqualTo("Bearer human-token")
+      assertThat(exchange.requestHeaders.getFirst("X-Tisseria-Product")).isEqualTo("escalia")
+      write(
+        exchange,
+        200,
+        """
+        {"memberships":[
+          {"membershipId":"m-owner","externalId":"sub-owner","roles":["OWNER"],"state":"ACTIVE","origin":"ACCOUNT_OPENING","firstName":"Marie","lastName":"Dupont"},
+          {"membershipId":"m-staff","externalId":"sub-staff","roles":["RRR"],"state":"ACTIVE","origin":"GRANTED","firstName":"Jean","lastName":"Martin"},
+          {"membershipId":"m-platform","externalId":"sub-platform","roles":["OWNER"],"state":"ACTIVE","origin":"PLATFORM_GRANT","firstName":"Back","lastName":"Office"}
+        ]}
+        """.trimIndent(),
+      )
+    }
+    server.start()
+    try {
+      val listed = client(server).listCollaborators("human-token", "TFY", "escalia")
+      assertThat(listed.map { it.membershipId }).containsExactly("m-owner", "m-staff")
+      assertThat(listed.first { it.membershipId == "m-staff" }.roles).containsExactly("RRR")
+      assertThat(listed.map { it.origin }).doesNotContain("PLATFORM_GRANT")
+    } finally {
+      server.stop(0)
+    }
+  }
+
+  @Test
   fun `the gateway url must be http`() {
     assertThatThrownBy { GatewayIamAccountClient("escalia.api.tisseria.com") }
       .isInstanceOf(IllegalArgumentException::class.java)
@@ -132,7 +225,7 @@ class GatewayIamAccountClientTest {
 
   private fun client(server: HttpServer, clock: Clock = Clock.systemUTC()): GatewayIamAccountClient {
     val port = server.address.port
-    return GatewayIamAccountClient("http://127.0.0.1:$port", clock)
+    return GatewayIamAccountClient("http://127.0.0.1:$port", clock = clock)
   }
 
   private fun marie() = OpenAccount("marie@escalia.example", "marie@escalia.example", "chosen-by-marie", "signup-marie")

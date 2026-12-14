@@ -1,10 +1,21 @@
 package com.tisseria.iam.lib.account
 
 internal object AccountJson {
-  fun obj(fields: Map<String, String>): String =
-    fields.entries.joinToString(prefix = "{", postfix = "}") { (key, value) ->
-      "\"${escape(key)}\":\"${escape(value)}\""
+  fun obj(fields: Map<String, String>, arrays: Map<String, List<String>> = emptyMap()): String {
+    val parts = buildList {
+      fields.forEach { (key, value) -> add("\"${escape(key)}\":\"${escape(value)}\"") }
+      arrays.forEach { (key, values) ->
+        val items = values.joinToString(",") { "\"${escape(it)}\"" }
+        add("\"${escape(key)}\":[$items]")
+      }
     }
+    return parts.joinToString(prefix = "{", postfix = "}")
+  }
+
+  fun flag(json: String, key: String): Boolean? {
+    val match = Regex(""""${Regex.escape(key)}"\s*:\s*(true|false)""").find(json) ?: return null
+    return match.groupValues[1].toBooleanStrict()
+  }
 
   fun text(json: String, key: String): String? {
     val match = Regex(""""${Regex.escape(key)}"\s*:\s*"((?:\\.|[^"\\])*)"""").find(json) ?: return null
@@ -14,6 +25,53 @@ internal object AccountJson {
   fun number(json: String, key: String): Int? {
     val match = Regex(""""${Regex.escape(key)}"\s*:\s*(-?\d+)""").find(json) ?: return null
     return match.groupValues[1].toIntOrNull()
+  }
+
+  fun objects(json: String, arrayKey: String): List<String> {
+    val marker = "\"${escape(arrayKey)}\""
+    val keyAt = json.indexOf(marker)
+    if (keyAt < 0) return emptyList()
+    val arrayAt = json.indexOf('[', keyAt + marker.length)
+    if (arrayAt < 0) return emptyList()
+    val objects = mutableListOf<String>()
+    var index = arrayAt + 1
+    while (index < json.length) {
+      while (index < json.length && json[index].isWhitespace()) index++
+      if (index >= json.length || json[index] == ']') break
+      if (json[index] == ',') {
+        index++
+        continue
+      }
+      if (json[index] != '{') break
+      val end = endOfObject(json, index)
+      objects += json.substring(index, end + 1)
+      index = end + 1
+    }
+    return objects
+  }
+
+  private fun endOfObject(json: String, start: Int): Int {
+    var depth = 0
+    var inString = false
+    var escaped = false
+    for (index in start until json.length) {
+      val char = json[index]
+      if (inString) {
+        if (escaped) escaped = false
+        else if (char == '\\') escaped = true
+        else if (char == '"') inString = false
+        continue
+      }
+      when (char) {
+        '"' -> inString = true
+        '{' -> depth++
+        '}' -> {
+          depth--
+          if (depth == 0) return index
+        }
+      }
+    }
+    return json.lastIndex
   }
 
   fun stringArray(json: String, key: String): Set<String>? {

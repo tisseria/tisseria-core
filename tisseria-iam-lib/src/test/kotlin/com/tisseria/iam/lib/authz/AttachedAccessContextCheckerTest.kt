@@ -1,6 +1,7 @@
 package com.tisseria.iam.lib.authz
 
 import com.tisseria.iam.lib.jwt.TisseriaJwtClaimNames
+import jakarta.servlet.http.HttpServletRequest
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -54,7 +55,45 @@ class AttachedAccessContextCheckerTest {
     checker.assertGranted(setOf("roles-create"), "local", false, PermissionMatch.ALL)
     assertThatThrownBy { checker.assertGranted(setOf("catalog-read"), "local", false, PermissionMatch.ALL) }
       .isInstanceOf(AccessDeniedException::class.java)
-      .hasMessage("Missing effective permission")
+      .hasMessage("Missing effective permission: catalog-read")
+  }
+
+  @Test
+  fun `the signed tenant is used when the method has no tenantId argument`() {
+    authenticate(tenantId = "local")
+    attach(context(permissions = listOf("roles-create", "catalog-read"), validUntil = "2026-12-11T00:05:00Z"))
+
+    proxied(checker).createWithBody(mapOf("username" to "jean"), MockHttpServletRequest())
+  }
+
+  @Test
+  fun `a tenantId argument must match the signed tenant`() {
+    authenticate(tenantId = "local")
+    attach(context(permissions = listOf("roles-create", "catalog-read"), validUntil = "2026-12-11T00:05:00Z"))
+
+    assertThatThrownBy { proxied(checker).create("other") }
+      .isInstanceOf(AccessDeniedException::class.java)
+      .hasMessage("Tenant does not match token")
+  }
+
+  @Test
+  fun `an attached context for another tenant than the signed one is refused`() {
+    authenticate(tenantId = "local")
+    attach(context(tenantId = "other", permissions = listOf("catalog-read"), validUntil = "2026-12-11T00:05:00Z"))
+
+    assertThatThrownBy { checker.assertGranted(setOf("catalog-read"), "local", false, PermissionMatch.ALL) }
+      .isInstanceOf(AccessDeniedException::class.java)
+      .hasMessage("Access context does not match token")
+  }
+
+  @Test
+  fun `without a signed or named tenant the call is refused`() {
+    authenticate()
+    attach(context(permissions = listOf("roles-create", "catalog-read"), validUntil = "2026-12-11T00:05:00Z"))
+
+    assertThatThrownBy { proxied(checker).createWithBody(emptyMap(), MockHttpServletRequest()) }
+      .isInstanceOf(AccessDeniedException::class.java)
+      .hasMessage("Missing tenant context")
   }
 
   @Test
@@ -122,7 +161,7 @@ class AttachedAccessContextCheckerTest {
     return factory.getProxy()
   }
 
-  private fun authenticate(callerType: String = "H2M") {
+  private fun authenticate(callerType: String = "H2M", tenantId: String? = null) {
     val now = clock.instant
     val jwt =
       Jwt.withTokenValue("internal")
@@ -132,6 +171,7 @@ class AttachedAccessContextCheckerTest {
         .expiresAt(now.plusSeconds(900))
         .claim(TisseriaJwtClaimNames.PRODUCT_ID, "escalia")
         .claim(TisseriaJwtClaimNames.CALLER_TYPE, callerType)
+        .apply { if (tenantId != null) claim(TisseriaJwtClaimNames.TENANT_ID, tenantId) }
         .build()
     SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
   }
@@ -153,6 +193,10 @@ class AttachedAccessContextCheckerTest {
   open class Endpoint {
     @RequireAllEffectivePermissions("roles-create", "catalog-read")
     open fun create(tenantId: String) {
+    }
+
+    @RequireAllEffectivePermissions("roles-create", "catalog-read")
+    open fun createWithBody(body: Map<String, Any?>, request: HttpServletRequest) {
     }
   }
 

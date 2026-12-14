@@ -6,4 +6,5 @@ object TisseriaJwtClaimNames {
   const val CLIENT_ID = "client_id"
   const val CALLER_TYPE = "caller_type"
   const val USER_ID = "user_id"
+  const val TENANT_ID = "tenant_id"
 }

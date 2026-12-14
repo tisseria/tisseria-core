@@ -4,9 +4,13 @@ import com.nimbusds.jose.jwk.JWKSet
 import com.nimbusds.jose.jwk.RSAKey
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet
 import com.nimbusds.jose.proc.SecurityContext
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
+import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtEncoder
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters
+import org.springframework.security.oauth2.jwt.JwtValidators
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import java.util.UUID
 
@@ -19,6 +23,17 @@ class TisseriaInternalJwtEncoder(
     NimbusJwtEncoder(
       ImmutableJWKSet<SecurityContext>(JWKSet(rsaKey)),
     )
+  private val decoder: JwtDecoder =
+    NimbusJwtDecoder.withPublicKey(rsaKey.toRSAPublicKey()).build().also {
+      it.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer))
+    }
+
+  fun decode(token: String): Jwt? =
+    try {
+      decoder.decode(token)
+    } catch (_: Exception) {
+      null
+    }
 
   fun mint(request: InternalAccessTokenMintRequest): String {
     require(request.subject.isNotBlank()) { "subject is required" }
@@ -41,7 +56,7 @@ class TisseriaInternalJwtEncoder(
       claimsBuilder.claim(TisseriaJwtClaimNames.USER_ID, it)
     }
     request.tenantId?.trim()?.takeIf { it.isNotEmpty() }?.let {
-      claimsBuilder.claim("tenant_id", it)
+      claimsBuilder.claim(TisseriaJwtClaimNames.TENANT_ID, it)
     }
     if (request.scopes.isNotEmpty()) {
       claimsBuilder.claim("scope", request.scopes.joinToString(" "))
