@@ -65,6 +65,7 @@ class IamInternalClient(
         productId = response.productId,
         subject = response.subject,
         userId = response.membershipId,
+        tenantId = response.tenantId?.trim()?.takeIf { it.isNotEmpty() },
       )
     } catch (ex: RestClientResponseException) {
       if (ex.statusCode == HttpStatus.NOT_FOUND) {

@@ -10,14 +10,16 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
+import tools.jackson.databind.ObjectMapper
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 40)
 class InternalAccessTokenExchangeFilter(
   private val exchangeService: InternalAccessTokenExchangeService,
-  private val accessContexts: AccessContextLoader,
+  private val objectMapper: ObjectMapper,
 ) : OncePerRequestFilter() {
 
   override fun shouldNotFilter(request: HttpServletRequest): Boolean {
@@ -28,7 +30,8 @@ class InternalAccessTokenExchangeFilter(
       path == "/signup" ||
       path.startsWith("/actuator/") ||
       path.startsWith("/.well-known/") ||
-      path.startsWith("/dev/")
+      path.startsWith("/dev/") ||
+      path == "/error"
   }
 
   override fun doFilterInternal(
@@ -43,26 +46,30 @@ class InternalAccessTokenExchangeFilter(
           hostHeader = request.getHeader("Host"),
           tenantHeader = request.getHeader("X-Tisseria-Tenant-Id"),
           requestPath = request.requestURI,
+          productHeader = request.getHeader("X-Tisseria-Product"),
         )
     ) {
-      is ExchangeOutcome.Success -> {
-        val context =
-          if (request.requestURI.orEmpty().startsWith("/api/")) {
-            val human = bearerValue(request.getHeader(HttpHeaders.AUTHORIZATION))
-            val tenant = request.getHeader("X-Tisseria-Tenant-Id")
-            if (human != null && !tenant.isNullOrBlank()) {
-              accessContexts.load(human, outcome.token.productId, outcome.token.subject, tenant)
-            } else {
-              null
-            }
-          } else {
-            null
-          }
-        filterChain.doFilter(forwarded(request, outcome.token.accessToken, context), response)
-      }
-      is ExchangeOutcome.Failure -> response.sendError(outcome.status, outcome.message)
+      is ExchangeOutcome.Success ->
+        filterChain.doFilter(forwarded(request, outcome.token.accessToken, outcome.token.accessContext), response)
+      is ExchangeOutcome.Failure -> refuse(response, outcome)
     }
   }
+
+  private fun refuse(response: HttpServletResponse, failure: ExchangeOutcome.Failure) {
+    response.status = failure.status
+    response.contentType = MediaType.APPLICATION_JSON_VALUE
+    response.writer.write(
+      objectMapper.writeValueAsString(mapOf("code" to failureCode(failure.status), "message" to failure.message)),
+    )
+  }
+
+  private fun failureCode(status: Int): String =
+    when (status) {
+      401 -> "INVALID_TOKEN"
+      403 -> "ACCESS_DENIED"
+      404 -> "UNKNOWN_HOST"
+      else -> "SERVICE_UNAVAILABLE"
+    }
 
   private fun forwarded(request: HttpServletRequest, token: String, context: String?): HttpServletRequest =
     object : HttpServletRequestWrapper(request) {
@@ -91,10 +98,4 @@ class InternalAccessTokenExchangeFilter(
       }
     }
 
-  private fun bearerValue(header: String?): String? {
-    if (header.isNullOrBlank() || !header.startsWith("Bearer ", ignoreCase = true)) {
-      return null
-    }
-    return header.substring(7).trim().takeIf { it.isNotEmpty() }
-  }
 }

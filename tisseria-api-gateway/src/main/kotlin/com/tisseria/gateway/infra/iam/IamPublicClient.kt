@@ -21,7 +21,7 @@ class IamPublicClient(
       .requestFactory(
         SimpleClientHttpRequestFactory().apply {
           setConnectTimeout(Duration.ofSeconds(2))
-          setReadTimeout(Duration.ofSeconds(2))
+          setReadTimeout(Duration.ofSeconds(20))
         },
       )
       .build()
@@ -47,9 +47,16 @@ class IamPublicClient(
 
   fun post(path: String, body: String, bearer: String?): IamHttpResult = exchange("POST", path, body, bearer)
 
-  fun get(path: String, bearer: String): IamHttpResult = exchange("GET", path, null, bearer)
+  fun get(path: String, bearer: String, productId: String? = null): IamHttpResult =
+    exchange("GET", path, null, bearer, productId)
 
-  private fun exchange(method: String, path: String, body: String?, bearer: String?): IamHttpResult {
+  private fun exchange(
+    method: String,
+    path: String,
+    body: String?,
+    bearer: String?,
+    productId: String? = null,
+  ): IamHttpResult {
     val spec =
       when (method) {
         "POST" ->
@@ -59,6 +66,7 @@ class IamPublicClient(
     if (bearer != null) {
       spec.header("Authorization", "Bearer $bearer")
     }
+    productId?.trim()?.takeIf { it.isNotEmpty() }?.let { spec.header("X-Tisseria-Product", it) }
     return spec.exchange { _, response ->
       IamHttpResult(
         status = response.statusCode.value(),

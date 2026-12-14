@@ -1,7 +1,11 @@
 package com.tisseria.gateway
 
+import com.github.benmanes.caffeine.cache.Caffeine
 import com.tisseria.gateway.config.GatewayProperties
+import com.tisseria.gateway.infra.access.SeatContext
+import com.tisseria.gateway.infra.access.SeatContextLoader
 import com.tisseria.gateway.infra.host.TrustedHostProductResolver
+import com.tisseria.gateway.infra.iam.HostSeatProbe
 import com.tisseria.gateway.infra.iam.IamInternalClient
 import com.tisseria.gateway.infra.jwt.ExchangeOutcome
 import com.tisseria.gateway.infra.jwt.InternalAccessTokenExchangeService
@@ -9,6 +13,11 @@ import com.tisseria.gateway.infra.registry.CachedIdentityResolver
 import com.tisseria.gateway.infra.registry.CallerType
 import com.tisseria.gateway.infra.registry.ClientRegistryHolder
 import com.tisseria.gateway.infra.registry.RegisteredClient
+import com.tisseria.gateway.infra.registry.ResolvedIdentity
+import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.RSAKey
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet
+import com.nimbusds.jose.proc.SecurityContext
 import com.tisseria.iam.lib.jwt.InternalAccessTokenMintRequest
 import com.tisseria.iam.lib.jwt.TisseriaInternalJwtEncoder
 import jakarta.servlet.DispatcherType
@@ -26,9 +35,14 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
+import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtDecoder
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
+import java.security.interfaces.RSAPublicKey
+import java.time.Instant
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
@@ -67,6 +81,8 @@ class GatewayProductIntegrationTest {
         registry,
         hostResolver,
         iamClient,
+        HostSeatProbe { _, _, _ -> false },
+        noSeat,
         identityResolver,
         gatewayProperties,
       )
@@ -88,6 +104,212 @@ class GatewayProductIntegrationTest {
     assertThat(exchange.exchange(authorization, "api.tisseria.com", requestPath = "/api/ping"))
       .isEqualTo(ExchangeOutcome.failure(403, "Machine tokens cannot access product APIs"))
   }
+
+  @Test
+  fun `an internal human token on tenants is forwarded unchanged`() {
+    val registry = ClientRegistryHolder()
+    val exchange =
+      InternalAccessTokenExchangeService(
+        cognitoDecoder,
+        signingEncoder,
+        registry,
+        hostResolver,
+        iamClient,
+        HostSeatProbe { _, _, _ -> false },
+        noSeat,
+        identityResolver,
+        gatewayProperties,
+      )
+    val token = testToken()
+    val outcome = exchange.exchange("Bearer $token", "api.tisseria.com", requestPath = "/tenants/local/collaborators")
+    assertThat(outcome).isInstanceOf(ExchangeOutcome.Success::class.java)
+    val success = outcome as ExchangeOutcome.Success
+    assertThat(success.token.accessToken).isEqualTo(token)
+    assertThat(success.token.subject).isEqualTo("subject-1")
+    assertThat(success.token.productId).isEqualTo("tisseria")
+
+    assertThat(exchange.exchange("Bearer $token", "escalia.api.tisseria.com", requestPath = "/tenants/local/collaborators"))
+      .isEqualTo(ExchangeOutcome.failure(403, "Token does not match host product"))
+  }
+
+  @Test
+  fun `a tisseria human token is accepted on the escalia host when that client has an active seat`() {
+    val registry = ClientRegistryHolder()
+    registry.replace(listOf(RegisteredClient("client-1", "tisseria", CallerType.H2M)))
+    val exchange =
+      InternalAccessTokenExchangeService(
+        cognitoDecoder,
+        signingEncoder,
+        registry,
+        hostResolver,
+        iamClient,
+        HostSeatProbe { _, product, tenant -> product == "escalia" && tenant == "TFY-A-9G" },
+        seatOn("escalia", "TFY-A-9G"),
+        identityResolver,
+        gatewayProperties,
+      )
+    val outcome =
+      exchange.exchange(
+        "Bearer ${testToken()}",
+        "escalia.api.tisseria.com",
+        requestPath = "/api/v1/tenants/TFY-A-9G/collaborators",
+      )
+    assertThat(outcome).isInstanceOf(ExchangeOutcome.Success::class.java)
+    assertThat((outcome as ExchangeOutcome.Success).token.productId).isEqualTo("escalia")
+    assertThat(outcome.token.tenantId).isEqualTo("TFY-A-9G")
+
+    assertThat(
+      exchange.exchange(
+        "Bearer ${testToken()}",
+        "escalia.api.tisseria.com",
+        requestPath = "/api/v1/tenants/other/collaborators",
+      ),
+    ).isEqualTo(ExchangeOutcome.failure(403, "Token does not match host product"))
+  }
+
+  @Test
+  fun `an escalia human token is accepted on the tisseria host when that client has an active seat`() {
+    val registry = ClientRegistryHolder()
+    registry.replace(listOf(RegisteredClient("client-1", "escalia", CallerType.H2M)))
+    val cognito = cognitoAccessToken()
+    val exchange =
+      InternalAccessTokenExchangeService(
+        cognito.decoder,
+        signingEncoder,
+        registry,
+        hostResolver,
+        iamClient,
+        HostSeatProbe { _, product, tenant -> product == "escalia" && tenant == "TFY-A-9G" },
+        seatOn("escalia", "TFY-A-9G"),
+        identityResolver,
+        gatewayProperties,
+      )
+    val outcome =
+      exchange.exchange(
+        "Bearer ${cognito.token}",
+        "api.tisseria.com",
+        requestPath = "/tenants/TFY-A-9G/collaborators",
+        productHeader = "escalia",
+      )
+    assertThat(outcome).isInstanceOf(ExchangeOutcome.Success::class.java)
+    assertThat((outcome as ExchangeOutcome.Success).token.productId).isEqualTo("escalia")
+
+    assertThat(
+      exchange.exchange(
+        "Bearer ${cognito.token}",
+        "api.tisseria.com",
+        requestPath = "/tenants/other/collaborators",
+        productHeader = "escalia",
+      ),
+    ).isEqualTo(ExchangeOutcome.failure(403, "Token does not match host product"))
+  }
+
+  @Test
+  fun `the tenant header is verified against the seat and signed in the internal token`() {
+    val exchange = apiExchange(seatOn("tisseria", "TXD-N-3Z"))
+
+    val outcome = exchange.exchange("Bearer ${testToken()}", "api.tisseria.com", "TXD-N-3Z", "/api/v1/collaborators")
+
+    assertThat(outcome).isInstanceOf(ExchangeOutcome.Success::class.java)
+    val token = (outcome as ExchangeOutcome.Success).token
+    assertThat(token.tenantId).isEqualTo("TXD-N-3Z")
+    assertThat(token.membershipId).isEqualTo("mem-TXD-N-3Z")
+    assertThat(token.accessContext).contains("TXD-N-3Z")
+    val signed = encoder.decode(token.accessToken)!!
+    assertThat(signed.getClaimAsString("tenant_id")).isEqualTo("TXD-N-3Z")
+    assertThat(signed.getClaimAsString("user_id")).isEqualTo("mem-TXD-N-3Z")
+  }
+
+  @Test
+  fun `a named tenant without a seat is refused`() {
+    val exchange = apiExchange(seatOn("tisseria", "TXD-N-3Z"))
+
+    assertThat(exchange.exchange("Bearer ${testToken()}", "api.tisseria.com", "other", "/api/v1/collaborators"))
+      .isEqualTo(ExchangeOutcome.failure(403, "No active seat on this tenant"))
+    assertThat(exchange.exchange("Bearer ${testToken()}", "api.tisseria.com", null, "/api/v1/tenants/other/leases"))
+      .isEqualTo(ExchangeOutcome.failure(403, "No active seat on this tenant"))
+  }
+
+  @Test
+  fun `a tenant header that contradicts the path is refused`() {
+    val exchange = apiExchange(seatOn("tisseria", "TXD-N-3Z"))
+
+    assertThat(exchange.exchange("Bearer ${testToken()}", "api.tisseria.com", "other", "/api/v1/tenants/TXD-N-3Z/leases"))
+      .isEqualTo(ExchangeOutcome.failure(403, "Tenant header does not match path"))
+  }
+
+  @Test
+  fun `without a named tenant the single seat is used`() {
+    val cache = Caffeine.newBuilder().build<String, ResolvedIdentity>()
+    cache.put("tisseria:subject-1", ResolvedIdentity("tisseria", "subject-1", "mem-TXD-N-3Z", "TXD-N-3Z"))
+    val exchange = apiExchange(seatOn("tisseria", "TXD-N-3Z"), CachedIdentityResolver(cache, iamClient))
+
+    val outcome = exchange.exchange("Bearer ${testToken()}", "api.tisseria.com", null, "/api/v1/collaborators")
+
+    assertThat((outcome as ExchangeOutcome.Success).token.tenantId).isEqualTo("TXD-N-3Z")
+    assertThat(encoder.decode(outcome.token.accessToken)!!.getClaimAsString("tenant_id")).isEqualTo("TXD-N-3Z")
+  }
+
+  @Test
+  fun `without a named tenant or a single seat no tenant is signed`() {
+    val exchange = apiExchange(seatOn("tisseria", "TXD-N-3Z"))
+
+    val outcome = exchange.exchange("Bearer ${testToken()}", "api.tisseria.com", null, "/api/v1/collaborators")
+
+    assertThat((outcome as ExchangeOutcome.Success).token.tenantId).isNull()
+    assertThat(outcome.token.accessContext).isNull()
+    assertThat(encoder.decode(outcome.token.accessToken)!!.getClaimAsString("tenant_id")).isNull()
+  }
+
+  @Test
+  fun `a refused exchange answers with a json reason`() {
+    drainIam()
+    accessContexts.clear()
+    iamServer.enqueue(json(404, """{"code":"MEMBERSHIP_NOT_FOUND"}"""))
+
+    val body =
+      mockMvc.perform(
+        post("/api/ping")
+          .header("Host", "api.tisseria.com")
+          .header("Authorization", "Bearer ${testToken()}")
+          .header("X-Tisseria-Tenant-Id", "tenant-south")
+          .contentType("application/json")
+          .content("{}"),
+      ).andExpect(status().isForbidden).andReturn().response.contentAsString
+
+    assertThat(body).isEqualTo("""{"code":"ACCESS_DENIED","message":"No active seat on this tenant"}""")
+    assertThat(iamServer.takeRequest().path).isEqualTo("/api/v1/access/context/me/tenant-south")
+  }
+
+  private fun apiExchange(
+    seats: SeatContextLoader,
+    resolver: CachedIdentityResolver = identityResolver,
+  ): InternalAccessTokenExchangeService {
+    val registry = ClientRegistryHolder()
+    registry.replace(listOf(RegisteredClient("client-1", "tisseria", CallerType.H2M)))
+    return InternalAccessTokenExchangeService(
+      cognitoDecoder,
+      signingEncoder,
+      registry,
+      hostResolver,
+      iamClient,
+      HostSeatProbe { _, _, _ -> false },
+      seats,
+      resolver,
+      gatewayProperties,
+    )
+  }
+
+  private val noSeat = SeatContextLoader { _, _, _, _ -> null }
+
+  private fun seatOn(productId: String, tenantId: String) =
+    SeatContextLoader { _, product, _, tenant ->
+      if (product == productId && tenant == tenantId) {
+        SeatContext(tenant, "mem-$tenant", """{"productId":"$product","tenantId":"$tenant","membershipId":"mem-$tenant"}""")
+      } else {
+        null
+      }
+    }
 
   @Autowired private lateinit var cognitoDecoder: JwtDecoder
   @Autowired private lateinit var signingEncoder: ObjectProvider<TisseriaInternalJwtEncoder>
@@ -148,6 +370,33 @@ class GatewayProductIntegrationTest {
     val forwarded = productServer.takeRequest()
     assertThat(forwarded.getHeader("Authorization")).startsWith("Bearer ")
   }
+
+  private fun cognitoAccessToken(): CognitoAccessToken {
+    val generator = KeyPairGenerator.getInstance("RSA")
+    generator.initialize(2048)
+    val keyPair = generator.generateKeyPair()
+    val publicKey = keyPair.public as RSAPublicKey
+    val jwk = RSAKey.Builder(publicKey).privateKey(keyPair.private).keyID("cognito-test").build()
+    val now = Instant.now()
+    val token =
+      NimbusJwtEncoder(ImmutableJWKSet<SecurityContext>(JWKSet(jwk)))
+        .encode(
+          JwtEncoderParameters.from(
+            JwtClaimsSet.builder()
+              .issuer("https://cognito.example")
+              .subject("subject-1")
+              .issuedAt(now)
+              .expiresAt(now.plusSeconds(600))
+              .claim("client_id", "client-1")
+              .claim("token_use", "access")
+              .build(),
+          ),
+        )
+        .tokenValue
+    return CognitoAccessToken(token, NimbusJwtDecoder.withPublicKey(publicKey).build())
+  }
+
+  private data class CognitoAccessToken(val token: String, val decoder: JwtDecoder)
 
   private fun testToken(): String = encoder.mint(
     InternalAccessTokenMintRequest(

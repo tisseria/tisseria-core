@@ -14,6 +14,7 @@ data class ResolvedInternalIdentityResponse(
   val productId: String = "",
   val subject: String = "",
   val membershipId: String = "",
+  val tenantId: String? = null,
 )
 
 data class OAuthTokenResponse(
