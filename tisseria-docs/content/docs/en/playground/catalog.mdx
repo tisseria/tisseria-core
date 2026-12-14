@@ -7,7 +7,7 @@ Simulation. Nothing on this page calls the gateway, the catalog, the job, or Esc
 
 - The host selects the product
 - `OWNER` is reconciled on `CatalogPermissionUpdated`
-- Escalia requires `collaborators-create`
+- Escalia requires `collaborators-create` on `POST /api/v1/collaborators` (no `{tenantId}` in the path; the BFF sends `X-Tisseria-Tenant-Id`)
 
 Contract: [Catalog](/docs/catalog).
 

@@ -68,5 +68,6 @@ The next human call on `/api/**` reloads the context from IAM and attaches it in
 - The `tisseria-iam-lib` copy expires at `validUntil` and is replaced by that newer line
 - No product consumes Kafka
 - No product calls `GET /access/context/me/{tenantId}` on every request
+- Product controllers read the active tenant from the signed `tenant_id` claim, not from the URL
 
 Simulation: [Invalidation](/docs/playground/invalidation).

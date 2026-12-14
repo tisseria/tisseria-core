@@ -68,5 +68,6 @@ Le prochain appel humain sur `/api/**` recharge le contexte auprès d'IAM et le 
 - La copie de `tisseria-iam-lib` expire à `validUntil` et est remplacée par cette nouvelle ligne
 - Aucun produit ne consomme Kafka
 - Aucun produit n'appelle `GET /access/context/me/{tenantId}` à chaque requête
+- Les contrôleurs produit lisent le client actif dans le claim `tenant_id` signé, pas dans l'URL
 
 Simulation : [Invalidation](/fr/docs/playground/invalidation).

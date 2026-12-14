@@ -70,3 +70,9 @@ Le tag `GatewayInternal` (`GET /internal/v1/clients`, `GET /internal/v1/identiti
 7. Passer `status` de `draft` à `stable` quand les exemples correspondent à la projection.
 
 Produits ayant un host aujourd'hui : `tisseria`, `escalia`. Un nouveau `product_id` dans le JWT ne crée pas une page de doc tant que la gateway ne route pas son host.
+
+## Routes produit et client implicite
+
+Les backends produit exposent `/api/v1/**` **sans** `{tenantId}` dans le chemin (ex. `/api/v1/collaborators`, `/api/v1/leases`). Le BFF pose `X-Tisseria-Tenant-Id` ; la passerelle vérifie le siège, charge le contexte avant signature, et signe `tenant_id` et `user_id` dans le JWT interne. Les routes IAM publiques restent `/tenants/{tenantId}/…` ; sur ce préfixe la passerelle lit le client dans l'URL.
+
+Documentation : [Jetons](/docs/iam/backend/tokens), [Intégration Spring](/docs/products/spring).

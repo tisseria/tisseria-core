@@ -68,6 +68,6 @@ Un produit n'est pas une ligne en base. Enregistrez-le dans l'ordre ci-dessous. 
   </li>
   <li>
     <h2>Backend du produit</h2>
-    <p>Application Spring Boot du produit, sur le modèle d'Escalia. Dépendance <code>tisseria-iam-lib</code>, <code>application.yml</code> (<code>product-id</code>, <code>TISSERIA_JWT_ISSUER</code>, <code>TISSERIA_JWT_JWKS_URI</code>), puis <code>@RequireAllEffectivePermissions</code> ou <code>@RequireAnyEffectivePermissions</code> sur chaque route métier. Le guide est <a href="/fr/docs/products/spring">Intégration Spring</a>.</p>
+    <p>Application Spring Boot du produit, sur le modèle d'Escalia. Dépendance <code>tisseria-iam-lib</code>, <code>application.yml</code> (<code>product-id</code>, <code>TISSERIA_JWT_ISSUER</code>, <code>TISSERIA_JWT_JWKS_URI</code>), puis <code>@RequireAllEffectivePermissions</code> ou <code>@RequireAnyEffectivePermissions</code> sur chaque route métier. Les routes métier sur l'hôte produit ne portent pas <code>{tenantId}</code> dans le chemin. Le BFF ou la console envoie <code>X-Tisseria-Tenant-Id</code> une fois ; la passerelle vérifie le siège et signe <code>tenant_id</code> dans le JWT interne. Les contrôleurs reçoivent <code>CurrentAccess</code> et ne lisent jamais cet en-tête. Le guide est <a href="/fr/docs/products/spring">Intégration Spring</a>.</p>
   </li>
 </ol>

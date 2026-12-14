@@ -7,7 +7,7 @@ Simulation. Aucun appel à la passerelle, au catalogue, au job ou à Escalia.
 
 - L’hôte choisit le produit
 - `OWNER` se réconcilie à `CatalogPermissionUpdated`
-- Escalia exige `collaborators-create`
+- Escalia exige `collaborators-create` sur `POST /api/v1/collaborators` (pas de `{tenantId}` dans le chemin ; le BFF envoie `X-Tisseria-Tenant-Id`)
 
 Contrat : [Catalogue](/fr/docs/catalog).
 

@@ -146,12 +146,15 @@ function story(scene: Scene, fr: boolean): Exchange[] {
         to: 'Escalia',
         label: fr ? 'Créer sans la permission' : 'Create without the permission',
         method: 'POST',
-        url: `${host}/api/v1/tenants/tenant-north/collaborators`,
-        request: membershipBody,
-        response: { status: 403, body: {} },
+        url: `${host}/api/v1/collaborators`,
+        request: { ...membershipBody, 'X-Tisseria-Tenant-Id': 'tenant-north' },
+        response: {
+          status: 403,
+          body: { code: 'ACCESS_DENIED', message: 'Missing effective permission: collaborators-create' },
+        },
         note: fr
-          ? 'Le contexte joint n’a pas collaborators-create. RequireAllEffectivePermissions refuse. La méthode ne s’exécute pas.'
-          : 'The attached context does not have collaborators-create. RequireAllEffectivePermissions refuses. The method does not run.',
+          ? 'Le contexte joint n’a pas collaborators-create. La bibliothèque répond 403 JSON. La méthode ne s’exécute pas.'
+          : 'The attached context does not have collaborators-create. The library answers 403 JSON. The method does not run.',
       },
     ];
   }
@@ -163,8 +166,8 @@ function story(scene: Scene, fr: boolean): Exchange[] {
       to: 'Gateway',
       label: fr ? 'Ajouter un collaborateur' : 'Add a collaborator',
       method: 'POST',
-      url: `${host}/api/v1/tenants/tenant-north/collaborators`,
-      request: membershipBody,
+      url: `${host}/api/v1/collaborators`,
+      request: { ...membershipBody, 'X-Tisseria-Tenant-Id': 'tenant-north' },
       response: { status: 201, body: { forwarded: true } },
       note: fr
         ? 'Corps : username, firstName, lastName, email, phoneNumber, roles. Pas de sendInvitation ni productAccess.'
@@ -176,7 +179,7 @@ function story(scene: Scene, fr: boolean): Exchange[] {
       to: 'Escalia',
       label: fr ? 'Joindre le contexte' : 'Attach the context',
       method: 'POST',
-      url: 'http://localhost:8092/api/v1/tenants/tenant-north/collaborators',
+      url: 'http://localhost:8092/api/v1/collaborators',
       request: {
         authorization: 'Bearer example-internal-token',
         'X-Tisseria-Access-Context': {

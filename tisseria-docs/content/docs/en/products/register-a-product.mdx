@@ -68,6 +68,6 @@ A product is not a row in a database. Register it in the order below. IAM reads 
   </li>
   <li>
     <h2>Product backend</h2>
-    <p>Spring Boot application for the product, using Escalia as the model. Depend on <code>tisseria-iam-lib</code>, set <code>application.yml</code> (<code>product-id</code>, <code>TISSERIA_JWT_ISSUER</code>, <code>TISSERIA_JWT_JWKS_URI</code>), then put <code>@RequireAllEffectivePermissions</code> or <code>@RequireAnyEffectivePermissions</code> on each business route. The guide is <a href="/docs/products/spring">Spring integration</a>.</p>
+    <p>Spring Boot application for the product, using Escalia as the model. Depend on <code>tisseria-iam-lib</code>, set <code>application.yml</code> (<code>product-id</code>, <code>TISSERIA_JWT_ISSUER</code>, <code>TISSERIA_JWT_JWKS_URI</code>), then put <code>@RequireAllEffectivePermissions</code> or <code>@RequireAnyEffectivePermissions</code> on each business route. Business routes on the product host do not carry <code>{tenantId}</code> in the path. The BFF or console sends <code>X-Tisseria-Tenant-Id</code> once; the gateway verifies the seat and signs <code>tenant_id</code> in the internal JWT. Controllers take <code>CurrentAccess</code> and never read that header. The guide is <a href="/docs/products/spring">Spring integration</a>.</p>
   </li>
 </ol>

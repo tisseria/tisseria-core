@@ -8,8 +8,9 @@ Backend d'un produit. Escalia en est l'exemple.
 Enregistrement plateforme (Terraform, secrets, clients Cognito, catalogue, routes) : [Enregistrer un produit](/fr/docs/products/register-a-product).
 
 - Le BFF appelle l'hôte du produit sur la passerelle, par exemple `escalia.api.tisseria.com`
-- Le backend ne voit pas Cognito
-- Sur `/api/**`, il reçoit le JWT de la passerelle et `X-Tisseria-Access-Context`
+- Le BFF ou la console envoie `X-Tisseria-Tenant-Id` une fois (facultatif avec un seul siège actif sur le produit)
+- Le backend ne voit pas Cognito et ne lit pas cet en-tête
+- Sur `/api/**`, il reçoit le JWT interne (`tenant_id` signé) et `X-Tisseria-Access-Context`
 
 ## Produit Spring Boot
 
@@ -35,8 +36,10 @@ Dépendances du processus :
 - l'aspect des annotations
 - le vérificateur qui lit `X-Tisseria-Access-Context`
 - le client d'ouverture de compte, lorsque `gateway-base-url` est défini
+- `CurrentAccess`, lu depuis le claim `tenant_id` signé (injectable sur les méthodes de contrôleur)
+- `TisseriaAccessDeniedAdvice` et un `AccessDeniedHandler` par défaut qui répondent `403` avec `{"code":"ACCESS_DENIED","message":"…"}`
 
-Le décodeur est créé lorsque `tisseria.security.jwt.jwk-set-uri` est défini et qu'aucun autre `JwtDecoder` n'existe. Le vérificateur de la bibliothèque est créé lorsqu'aucun autre `EffectivePermissionChecker` n'existe.
+Le décodeur est créé lorsque `tisseria.security.jwt.jwk-set-uri` est défini et qu'aucun autre `JwtDecoder` n'existe. Le vérificateur de la bibliothèque est créé lorsqu'aucun autre `EffectivePermissionChecker` n'existe. Branchez le `AccessDeniedHandler` dans la chaîne Spring Security pour que les refus de sécurité utilisent le même corps JSON.
 
 IAM recalcule l'accès. Un produit laisse le vérificateur de la bibliothèque.
 
@@ -64,34 +67,46 @@ Chaîne de filtres :
 
 ```kotlin
 @Bean
-fun productSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
+fun productSecurityFilterChain(
+    http: HttpSecurity,
+    jwtDecoder: JwtDecoder,
+    accessDenied: AccessDeniedHandler,
+): SecurityFilterChain =
     http
         .csrf { it.disable() }
         .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
         .authorizeHttpRequests { auth ->
             auth
-                .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
                 .requestMatchers("/api/v1/**").authenticated()
                 .anyRequest().denyAll()
         }
+        .exceptionHandling { it.accessDeniedHandler(accessDenied) }
         .oauth2ResourceServer { oauth ->
             oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
+            oauth.accessDeniedHandler(accessDenied)
         }
         .build()
 ```
 
 ```java
 @Bean
-SecurityFilterChain productSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+SecurityFilterChain productSecurityFilterChain(
+    HttpSecurity http,
+    JwtDecoder jwtDecoder,
+    AccessDeniedHandler accessDenied
+) throws Exception {
     return http
         .csrf(csrf -> csrf.disable())
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
-            .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+            .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
             .requestMatchers("/api/v1/**").authenticated()
             .anyRequest().denyAll())
+        .exceptionHandling(ex -> ex.accessDeniedHandler(accessDenied))
         .oauth2ResourceServer(oauth -> oauth
-            .jwt(jwt -> jwt.decoder(jwtDecoder)))
+            .jwt(jwt -> jwt.decoder(jwtDecoder))
+            .accessDeniedHandler(accessDenied))
         .build();
 }
 ```
@@ -174,37 +189,37 @@ Le code vient du YAML du produit, `tisseria-security-catalog-permissions/src/mai
 - `@RequireAllEffectivePermissions` — chaque code
 - `@RequireAnyEffectivePermissions` — un code suffit
 - Une méthode porte l'une ou l'autre
-- Le paramètre de chemin s'appelle `tenantId`
-- Absent du contexte effectif → `403`, la méthode ne s'exécute pas
+- Les routes métier ne portent pas `{tenantId}` dans le chemin. Le client actif vient du claim `tenant_id` signé
+- Permission ou client manquant → `403` avec corps JSON, la méthode ne s'exécute pas
 
 <CodeTabs labels={['Kotlin', 'Java']}>
 
 ```kotlin
-@GetMapping("/api/v1/tenants/{tenantId}/leases")
+@GetMapping("/api/v1/leases")
 @RequireAllEffectivePermissions(EscaliaPermissions.LEASES_READ)
-fun list(@PathVariable tenantId: String): Map<String, String>
+fun list(access: CurrentAccess): Map<String, String>
 
-@PostMapping("/api/v1/tenants/{tenantId}/collaborators")
+@PostMapping("/api/v1/collaborators")
 @RequireAllEffectivePermissions(EscaliaPermissions.COLLABORATORS_CREATE)
-fun create(@PathVariable tenantId: String, @RequestBody body: Map<String, Any?>): Map<String, Any?>
+fun create(access: CurrentAccess, @RequestBody body: Map<String, Any?>): Map<String, Any?>
 
-@GetMapping("/api/v1/tenants/{tenantId}/leases/export")
+@GetMapping("/api/v1/leases/export")
 @RequireAllEffectivePermissions("leases-export")
-fun export(@PathVariable tenantId: String): Map<String, String>
+fun export(access: CurrentAccess): Map<String, String>
 ```
 
 ```java
-@GetMapping("/api/v1/tenants/{tenantId}/leases")
+@GetMapping("/api/v1/leases")
 @RequireAllEffectivePermissions(EscaliaPermissions.LEASES_READ)
-Map<String, String> list(@PathVariable String tenantId);
+Map<String, String> list(CurrentAccess access);
 
-@PostMapping("/api/v1/tenants/{tenantId}/collaborators")
+@PostMapping("/api/v1/collaborators")
 @RequireAllEffectivePermissions(EscaliaPermissions.COLLABORATORS_CREATE)
-Map<String, Object> create(@PathVariable String tenantId, @RequestBody Map<String, Object> body);
+Map<String, Object> create(CurrentAccess access, @RequestBody Map<String, Object> body);
 
-@GetMapping("/api/v1/tenants/{tenantId}/leases/export")
+@GetMapping("/api/v1/leases/export")
 @RequireAllEffectivePermissions("leases-export")
-Map<String, String> export(@PathVariable String tenantId);
+Map<String, String> export(CurrentAccess access);
 ```
 
 </CodeTabs>
@@ -216,6 +231,27 @@ Map<String, String> export(@PathVariable String tenantId);
 - Le rôle `OWNER` ne remplace pas l'annotation
 
 Seul cas `allowWithoutMembership = true` : l'ouverture du premier tenant, sur `@RequireAllEffectivePermissions`. Dès que l'appelant a un membership, les codes redeviennent obligatoires.
+
+## Refus d'accès
+
+La bibliothèque répond `403` avec :
+
+```json
+{"code":"ACCESS_DENIED","message":"Missing effective permission: leases-read"}
+```
+
+Motifs courants de `tisseria-iam-lib` sur les routes produit :
+
+| `message` | Cause typique |
+| --- | --- |
+| `Missing tenant context` | Pas de `tenant_id` dans le JWT (plusieurs sièges et pas d'en-tête `X-Tisseria-Tenant-Id`) |
+| `Missing access context` | `X-Tisseria-Access-Context` absent sur l'appel transmis |
+| `Access context does not match token` | Le contexte joint nomme un autre client ou membership que les claims signés |
+| `Missing effective permission: …` | Le contexte joint ne liste pas le code exigé |
+
+La passerelle utilise la même forme JSON avant Escalia, par exemple `No active seat on this tenant` ou `Tenant header does not match path`.
+
+Journal : `tisseria.access.denied` avec `reason=`. IAM garde sa formulation publique sur `/tenants/**`.
 
 ## Ouverture de compte
 
@@ -265,22 +301,21 @@ public class AccountOpening {
 
 ## Collaborateur
 
-Le même client enregistre un collaborateur. `createCollaborator` envoie `username`, `firstName` et `lastName` à la passerelle, `POST /tenants/{tenantId}/collaborators`, avec le jeton déjà reçu par le produit. IAM écrit ces trois champs à la racine du document membership. L'e-mail et le téléphone ne sont pas écrits dans ce document.
+Le même client enregistre un collaborateur. `createCollaborator` prend `CurrentAccess` depuis le JWT interne. La bibliothèque appelle la passerelle sur `POST /tenants/{tenantId}/collaborators` avec le client vérifié et le jeton de l'appelant. IAM écrit `username`, `firstName` et `lastName` à la racine du document membership. L'e-mail et le téléphone ne sont pas écrits dans ce document.
 
 ```kotlin
 accounts.createCollaborator(
-    accessToken,
-    tenantId,
+    access,
     NewCollaborator(username, firstName, lastName, email, roles),
 )
 ```
 
 `CreatedCollaborator` porte `membershipId`, `username`, `firstName`, `lastName` et `loginUsername`. Le mot de passe temporaire, lorsqu'il est présent, n'est pas repris dans `toString`.
 
-La liste du produit passe par le même client. Elle exige `memberships-read` et appelle `GET /tenants/{tenantId}/memberships`. Les sièges `PLATFORM_GRANT` n'y figurent pas.
+La liste du produit passe par le même client. Elle exige `memberships-read` et appelle `GET /tenants/{tenantId}/memberships` avec le client de `access`. Les sièges `PLATFORM_GRANT` n'y figurent pas.
 
 ```kotlin
-@GetMapping("/api/v1/tenants/{tenantId}/collaborators")
+@GetMapping("/api/v1/collaborators")
 @RequireAllEffectivePermissions(EscaliaPermissions.MEMBERSHIPS_READ)
-fun list(@PathVariable tenantId: String): List<CollaboratorSeat>
+fun list(access: CurrentAccess): List<CollaboratorSeat> = accounts.listCollaborators(access)
 ```

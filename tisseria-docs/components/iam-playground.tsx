@@ -184,6 +184,8 @@ const internalClaims = {
   product_id: 'escalia',
   client_id: 'example-human-client',
   caller_type: 'H2M',
+  tenant_id: 'tenant-north',
+  user_id: 'mem-1',
 };
 
 const callEscalia: Exchange[] = [
@@ -193,13 +195,13 @@ const callEscalia: Exchange[] = [
     to: 'Gateway',
     label: 'Bearer on /api',
     method: 'GET',
-    url: `${host}/api/v1/tenants/tenant-north/leases`,
+    url: `${host}/api/v1/leases`,
     request: {
       authorization: 'Bearer example-access-token',
       'X-Tisseria-Tenant-Id': 'tenant-north',
     },
     response: { status: 200, body: { id: 'lease-1', tenantId: 'tenant-north' } },
-    note: 'Human bearer on /api. The tenant header selects the cached context. The gateway returns the backend body unchanged.',
+    note: 'Human bearer on /api. The BFF sends X-Tisseria-Tenant-Id once. The gateway verifies the seat, loads context, and returns the backend body unchanged.',
   },
   {
     n: 2,
@@ -235,9 +237,11 @@ const callEscalia: Exchange[] = [
       productId: 'escalia',
       clientId: 'example-human-client',
       callerType: 'H2M',
+      tenantId: 'tenant-north',
+      userId: 'mem-1',
     },
     response: { status: 200, body: internalClaims },
-    note: 'Example claims, not a signed token. The private key stays on the gateway. The claims identify the caller. They do not carry permissions. Authorization on the forwarded call becomes Bearer example-internal-token.',
+    note: 'Example claims, not a signed token. tenant_id and user_id come from the verified seat. Permissions stay in X-Tisseria-Access-Context. Authorization on the forwarded call becomes Bearer example-internal-token.',
   },
   {
     n: 4,
@@ -245,13 +249,13 @@ const callEscalia: Exchange[] = [
     to: 'Escalia',
     label: 'Forward /api',
     method: 'GET',
-    url: 'http://localhost:8092/api/v1/tenants/tenant-north/leases',
+    url: 'http://localhost:8092/api/v1/leases',
     request: {
       authorization: 'Bearer example-internal-token',
       'X-Tisseria-Access-Context': signInContext,
     },
     response: { status: 200, body: { id: 'lease-1', tenantId: 'tenant-north' } },
-    note: 'The path is unchanged. The bearer is the internal JWT. The gateway attaches the cached context. Escalia does not call GET /access/context/me.',
+    note: 'Product routes omit the tenant in the path. The bearer is the internal JWT. Escalia injects CurrentAccess from tenant_id and checks permissions locally.',
   },
   {
     n: 5,
@@ -262,7 +266,7 @@ const callEscalia: Exchange[] = [
     url: 'http://api.tisseria.com:8888/.well-known/jwks.json',
     request: internalClaims,
     response: { status: 200, body: { authenticated: true } },
-    note: 'Signature, iss, exp, sub, token_use access, product_id escalia, client_id, and caller_type. RequireAllEffectivePermissions("leases-read") reads the library copy of X-Tisseria-Access-Context. The copy expires at validUntil. No call to Cognito or IAM.',
+    note: 'Signature, iss, exp, sub, token_use, product_id, tenant_id, user_id, and caller_type. RequireAllEffectivePermissions reads the attached context. A missing permission answers 403 {"code":"ACCESS_DENIED","message":"…"}.',
   },
 ];
 
@@ -724,7 +728,7 @@ const mariePaulFr: Record<number, StepCopy> = {
 const callEscaliaFr: Record<number, StepCopy> = {
   1: {
     label: 'Bearer sur /api',
-    note: "Bearer humain sur /api. L'en-tête tenant choisit le contexte en cache. La passerelle renvoie le corps du backend tel quel.",
+    note: "Bearer humain sur /api. Le BFF envoie X-Tisseria-Tenant-Id une fois. La passerelle vérifie le siège, charge le contexte, et renvoie le corps du backend tel quel.",
   },
   2: {
     label: 'Hôte et client',
@@ -732,16 +736,16 @@ const callEscaliaFr: Record<number, StepCopy> = {
   },
   3: {
     label: 'Émettre le JWT interne',
-    note: "Claims d'exemple, pas un jeton signé. La clé privée reste sur la passerelle. Les claims identifient l'appelant. Ils ne portent pas les permissions. Authorization de l'appel transmis devient Bearer example-internal-token.",
+    note: "Claims d'exemple, pas un jeton signé. tenant_id et user_id viennent du siège vérifié. Les permissions restent dans X-Tisseria-Access-Context. Authorization devient Bearer example-internal-token.",
     url: 'clé de signature de la passerelle',
   },
   4: {
     label: 'Transmettre /api',
-    note: "Le chemin est inchangé. Le bearer est le JWT interne. La passerelle joint le contexte en cache. Escalia n'appelle pas GET /access/context/me.",
+    note: "Les routes produit omettent le client dans le chemin. Le bearer est le JWT interne. Escalia injecte CurrentAccess depuis tenant_id et vérifie les permissions localement.",
   },
   5: {
     label: 'Valider localement',
-    note: 'Signature, iss, exp, sub, token_use access, product_id escalia, client_id et caller_type. RequireAllEffectivePermissions("leases-read") lit la copie de X-Tisseria-Access-Context dans la bibliothèque. La copie expire à validUntil. Aucun appel à Cognito ni à IAM.',
+    note: 'Signature, iss, exp, sub, token_use, product_id, tenant_id, user_id et caller_type. RequireAllEffectivePermissions lit le contexte joint. Permission absente → 403 {"code":"ACCESS_DENIED","message":"…"}.',
   },
 };
 

@@ -50,9 +50,20 @@ La passerelle l'émet plus tard, quand le même jeton d'accès arrive sur `/api/
 
 - Seul un client humain (`H2M`) passe. `caller_type` vaut `H2M`.
 - Un client machine enregistré sur `/api/**` reçoit `403`. Aucun JWT interne n'est émis.
-- Un jeton humain d'un autre produit est accepté sur `/api/**` lorsque la personne a un siège actif sur le produit de l'hôte pour le client du chemin. Le JWT interne porte alors ce produit, et le contexte d'accès est chargé avec lui.
+- Un jeton humain d'un autre produit est accepté sur `/api/**` lorsque la personne a un siège actif sur le produit de l'hôte pour le client nommé dans `X-Tisseria-Tenant-Id`, ou pour son seul siège actif sans en-tête. Le JWT interne porte alors ce produit, et le contexte d'accès est chargé avec lui.
 - Un JWT interne déjà émis pour un autre produit reste refusé, y compris sur `/tenants/**`.
 - `POST /signup` et `POST /provisioning` restent hors de cet échange : IAM reçoit le bearer d'origine.
+
+### Client actif sur `/api/**`
+
+Les routes métier du produit ne portent pas `{tenantId}` dans le chemin. Le BFF ou la console envoie `X-Tisseria-Tenant-Id` une fois. Le backend ne lit jamais cet en-tête.
+
+1. **Avec l'en-tête** — la passerelle vérifie un siège actif sur ce client pour le produit de l'hôte. Échec → `403` JSON, par exemple `No active seat on this tenant`.
+2. **Sans en-tête, un seul siège actif** — ce siège est pris. La passerelle signe son `tenant_id` dans le JWT interne.
+3. **Sans en-tête, plusieurs sièges actifs** — la passerelle peut transmettre l'appel sans `tenant_id`. La bibliothèque produit répond alors `403` avec `Missing tenant context`. Envoyez l'en-tête pour choisir.
+4. **En-tête et URL en contradiction** (chemins de migration `/api/v1/tenants/{id}/…`) — `403` avec `Tenant header does not match path`.
+
+La passerelle charge `GET /access/context/me/{tenantId}` **avant** l'émission. Seuls le `tenant_id` et le `membership_id` (`user_id`) vérifiés sont signés.
 
 ### Refresh
 
@@ -119,6 +130,8 @@ Le service produit le valide localement. Il n'appelle ni Cognito ni IAM pour la 
 | `product_id` | `tisseria` ou `escalia`, selon le client enregistré |
 | `client_id` | Client Cognito qui a obtenu le jeton d'accès |
 | `caller_type` | `H2M` ou `M2M` |
+| `tenant_id` | Client actif vérifié par la passerelle. Présent sur `/api/**` lorsqu'un siège a pu être résolu |
+| `user_id` | Identifiant d'adhésion (`membershipId`) pour ce client sur le produit de l'hôte |
 
 Le jeton interne ne porte pas la liste des permissions.
 
@@ -126,6 +139,16 @@ Le jeton interne ne porte pas la liste des permissions.
 - Le backend lit cette copie
 - L'[accès effectif](/fr/docs/iam?tab=access) reste le calcul d'IAM lorsque la ligne manque
 - La clé privée reste sur la passerelle. Les backends reçoivent le JWKS public
+
+### Refus passerelle (JSON)
+
+Lorsque l'échange s'arrête sur la passerelle, le corps est :
+
+```json
+{"code":"ACCESS_DENIED","message":"No active seat on this tenant"}
+```
+
+`code` peut aussi être `INVALID_TOKEN`, `UNKNOWN_HOST` ou `SERVICE_UNAVAILABLE`. Les backends produit reprennent la même forme `ACCESS_DENIED` via `tisseria-iam-lib`. Voir [Intégration Spring](/fr/docs/products/spring#refus-daccès).
 
 Contrôles Spring : [Intégration Spring](/fr/docs/products/spring).
 

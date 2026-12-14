@@ -50,9 +50,20 @@ The gateway mints it later, when that same access token is presented on `/api/**
 
 - Only a human client (`H2M`) is accepted. `caller_type` is `H2M`.
 - A registered machine client on `/api/**` receives `403`. No internal JWT is minted.
-- A human token for another product is accepted on `/api/**` when the person has an active seat on the host product for the tenant in the path. The internal JWT then carries that product, and the access context is loaded with it.
+- A human token for another product is accepted on `/api/**` when the person has an active seat on the host product for the tenant named in `X-Tisseria-Tenant-Id`, or for their single active seat when the header is omitted. The internal JWT then carries that product, and the access context is loaded with it.
 - An internal JWT already minted for another product stays refused, including on `/tenants/**`.
 - `POST /signup` and `POST /provisioning` stay outside this exchange: IAM receives the original bearer.
+
+### Active tenant on `/api/**`
+
+Product business routes do not carry `{tenantId}` in the path. The BFF or console sends `X-Tisseria-Tenant-Id` once. The backend never reads it.
+
+1. **With the header** — the gateway checks an active seat on that tenant for the host product. Failure → `403` JSON, for example `No active seat on this tenant`.
+2. **Without the header, one active seat** — that seat is chosen. The gateway signs its `tenant_id` in the internal JWT.
+3. **Without the header, several active seats** — the gateway may forward the call without `tenant_id`. The product library then answers `403` with `Missing tenant context`. Send the header to choose.
+4. **Header and URL disagree** (migration paths such as `/api/v1/tenants/{id}/…`) — `403` with `Tenant header does not match path`.
+
+The gateway loads `GET /access/context/me/{tenantId}` **before** minting. Only the verified `tenant_id` and `membership_id` (`user_id`) are signed.
 
 ### Refresh
 
@@ -119,6 +130,8 @@ The product service validates it locally. It does not call Cognito, and it does 
 | `product_id` | `tisseria` or `escalia`, from the registered client |
 | `client_id` | Cognito client that obtained the access token |
 | `caller_type` | `H2M` or `M2M` |
+| `tenant_id` | Active tenant verified by the gateway. Present on `/api/**` when a seat could be resolved |
+| `user_id` | Membership id (`membershipId`) for that tenant on the host product |
 
 The internal token does not carry the permission list.
 
@@ -126,6 +139,16 @@ The internal token does not carry the permission list.
 - The backend reads that copy
 - [Effective access](/docs/iam?tab=access) remains the IAM calculation when the line is missing
 - The private signing key stays on the gateway. Backends only receive the public JWKS
+
+### Gateway refusal (JSON)
+
+When the exchange stops on the gateway, the body is:
+
+```json
+{"code":"ACCESS_DENIED","message":"No active seat on this tenant"}
+```
+
+`code` may also be `INVALID_TOKEN`, `UNKNOWN_HOST`, or `SERVICE_UNAVAILABLE` depending on the failure. Product backends use the same `ACCESS_DENIED` shape through `tisseria-iam-lib`. See [Spring integration](/docs/products/spring#access-refusal).
 
 Spring checks: [Spring integration](/docs/products/spring).
 

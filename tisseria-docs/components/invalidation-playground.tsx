@@ -246,7 +246,7 @@ function story(action: Action, fr: boolean): Exchange[] {
       to: 'Escalia',
       label: fr ? 'Joindre le contexte' : 'Attach the context',
       method: 'GET',
-      url: 'http://localhost:8092/api/v1/tenants/tnt-marie/leases',
+      url: 'http://localhost:8092/api/v1/leases',
       request: {
         authorization: 'Bearer <internal JWT>',
         'X-Tisseria-Access-Context': spec.access.body,
