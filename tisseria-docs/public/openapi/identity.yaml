@@ -100,6 +100,9 @@ paths:
         the response also contains context for that tenant.
         Without the header, the token is returned and context is omitted.
         CHALLENGE_REQUIRED never includes context.
+        An unverified email is intercepted after a successful password check:
+        the response is CHALLENGE_REQUIRED with challenge.type EMAIL_OTP_REQUIRED
+        and no access token. Respond with the emailed code.
       parameters:
         - $ref: '#/components/parameters/TenantId'
       security: []
@@ -442,6 +445,18 @@ paths:
       tags: [Authentication]
       operationId: getAuthMe
       summary: Current authenticated user
+      description: |
+        Returns the caller's active membership for the token product, with its profile
+        (username, firstName, lastName). The Cognito subject is not returned.
+        X-Tisseria-Tenant-Id selects the membership when the person has several.
+        Without the header, a membership is returned only when exactly one is active.
+      parameters:
+        - name: X-Tisseria-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Tenant of the membership to return.
       security:
         - bearerAuth: []
       responses:
@@ -451,13 +466,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthenticatedUserResponse'
-              example:
-                authenticated: true
-                userId: 550e8400-e29b-41d4-a716-446655440000
-                preferredUsername: alice@tisseria.example
-                email: alice@tisseria.example
-                username: alice
-                productCode: tisseria
+              examples:
+                membership:
+                  summary: Single membership
+                  value:
+                    authenticated: true
+                    membershipId: 11111111-2222-4333-8444-555555555555
+                    username: andre
+                    firstName: André
+                    lastName: Dupont
+                    productCode: tisseria
+                claimsOnly:
+                  summary: Token without a resolved membership
+                  value:
+                    authenticated: true
+                    preferredUsername: alice@tisseria.example
+                    email: alice@tisseria.example
+                    username: alice
+                    productCode: tisseria
         '401':
           description: Missing or invalid token
 components:
@@ -743,26 +769,35 @@ components:
             type: string
     AuthenticatedUserResponse:
       type: object
-      required: [authenticated, userId, productCode]
+      required: [authenticated, productCode]
       properties:
         authenticated:
           type: boolean
-        userId:
+        membershipId:
           type: string
-          description: JWT sub
+          nullable: true
+          description: Active membership of the caller for this product.
         preferredUsername:
           type: string
           nullable: true
+          description: JWT preferred_username, omitted when it repeats the subject.
         email:
           type: string
           nullable: true
         username:
           type: string
           nullable: true
+          description: Business username of the membership. Without a membership, the Cognito username only when it differs from the subject.
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
         membershipUsername:
           type: string
           nullable: true
-          description: Business username from the active account-opening membership of the authenticated product.
+          description: Business username of the resolved membership.
         productCode:
           type: string
           pattern: '^[a-z][a-z0-9_]{1,31}$'

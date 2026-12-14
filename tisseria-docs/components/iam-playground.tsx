@@ -276,7 +276,7 @@ const mariePaul: Exchange[] = [
     url: 'BFF /signup',
     request: { username: 'marie@escalia.example', email: 'marie@escalia.example', consumerReference: 'signup-marie' },
     response: { status: 200, body: {} },
-    note: 'Marie waits on this call. She does not know a tenantId and she does not call IAM. The password travels on the wire and is not shown. The response of this signup is step 9.',
+    note: 'Marie waits on this call.\nShe does not know a tenantId and does not call IAM.\nThe password is not shown. The signup response is step 9.',
     cast: {
       chapter: '1 · Marie arrives',
       marie: 'She sends the sign-up to the BFF. No account, no customer.',
@@ -293,7 +293,7 @@ const mariePaul: Exchange[] = [
     url: `${host}/signup`,
     request: { username: 'marie@escalia.example', email: 'marie@escalia.example', consumerReference: 'signup-marie' },
     response: { status: 200, body: {} },
-    note: 'No bearer. The product comes from the host escalia.api.tisseria.com. The gateway answers this call. Escalia’s backend is not on this path.',
+    note: 'No bearer. The product comes from the host escalia.api.tisseria.com.\nThe gateway answers this call. Escalia’s backend is not on this path.',
     cast: {
       chapter: '1 · Marie arrives',
       marie: 'Still waiting. She never sees a machine token.',
@@ -310,7 +310,7 @@ const mariePaul: Exchange[] = [
     url: 'http://localhost:8081/api/v1/auth/m2m/token',
     request: { productCode: 'escalia' },
     response: { status: 200, body: { accessToken: 'example-machine-token', tokenType: 'Bearer', expiresIn: 3600 } },
-    note: 'The gateway asks IAM for the product machine token and keeps it until it expires. The next signup reuses it. The token never leaves the gateway.',
+    note: 'The gateway asks IAM for the product machine token and keeps it until it expires.\nThe next signup reuses it. The token never leaves the gateway.',
     cast: {
       chapter: '2 · The machine token',
       marie: 'Still waiting. The secret stays on IAM.',
@@ -352,7 +352,7 @@ const mariePaul: Exchange[] = [
       status: 200,
       body: { tenantId: 'tnt-marie', membershipId: 'mbr-marie', role: 'OWNER', origin: 'ACCOUNT_OPENING' },
     },
-    note: 'The machine bearer stays on this call. There is no productCode in the body. IAM mints tnt-marie. POST /provisioning is outside the internal-JWT exchange.',
+    note: 'The machine bearer stays on this call. No productCode in the body.\nIAM mints tnt-marie. POST /provisioning is outside the internal-JWT exchange.',
     cast: {
       chapter: '3 · Her customer is born',
       marie: 'Owner of a new customer, tnt-marie.',
@@ -417,7 +417,7 @@ const mariePaul: Exchange[] = [
         validUntil: '2026-12-11T23:05:00Z',
       },
     },
-    note: 'Only when the login status is AUTHENTICATED. The gateway stores the line. A challenge skips this call. The human bearer is used, never the machine token.',
+    note: 'Only when login is AUTHENTICATED. The gateway stores the line.\nA challenge skips this call. Human bearer, never the machine token.',
     cast: {
       chapter: '4 · Signup answers',
       marie: 'Her rights are leases-read until validUntil.',
@@ -498,7 +498,7 @@ const mariePaul: Exchange[] = [
         },
       },
     ],
-    note: 'This is the response of her signup. AUTHENTICATED returns the human token and the context. The machine token is absent. EMAIL_OTP_REQUIRED returns the account ids and the challenge, without a context.',
+    note: 'AUTHENTICATED returns the human token and the context. The machine token is absent.\nEMAIL_OTP_REQUIRED returns the account ids and the challenge, without a context.',
     cast: {
       chapter: '4 · Signup answers',
       marie: 'Still on the signup call. The answer is a token and her context, or a check of her email.',
@@ -609,7 +609,7 @@ const signInFr: Record<number, StepCopy> = {
 const mariePaulFr: Record<number, StepCopy> = {
   1: {
     label: 'Marie s’inscrit',
-    note: "Marie attend sur cet appel. Elle ne connaît pas de tenantId et elle n'appelle pas IAM. Le mot de passe voyage sur le fil et n'est pas affiché. La réponse de cette inscription est l'étape 9.",
+    note: "Marie attend sur cet appel.\nElle ne connaît pas de tenantId et n'appelle pas IAM.\nLe mot de passe n'est pas affiché. Réponse à l'étape 9.",
     cast: {
       chapter: '1 · Marie arrive',
       marie: "Elle envoie l'inscription au BFF. Pas de compte, pas de client.",
@@ -619,7 +619,7 @@ const mariePaulFr: Record<number, StepCopy> = {
   },
   2: {
     label: 'POST /signup',
-    note: "Pas de bearer. Le produit vient de l'hôte escalia.api.tisseria.com. La passerelle répond à cet appel. Le backend Escalia n'est pas sur ce chemin.",
+    note: "Pas de bearer. Le produit vient de l'hôte escalia.api.tisseria.com.\nLa passerelle répond à cet appel. Le backend Escalia n'est pas sur ce chemin.",
     cast: {
       chapter: '1 · Marie arrive',
       marie: 'Elle attend. Elle ne voit jamais de jeton machine.',
@@ -629,7 +629,7 @@ const mariePaulFr: Record<number, StepCopy> = {
   },
   3: {
     label: 'Jeton machine',
-    note: "La passerelle demande à IAM le jeton machine du produit et le garde jusqu'à expiration. L'inscription suivante le réutilise. Le jeton ne quitte pas la passerelle.",
+    note: "La passerelle demande à IAM le jeton machine du produit et le garde jusqu'à expiration.\nL'inscription suivante le réutilise. Le jeton ne quitte pas la passerelle.",
     cast: {
       chapter: '2 · Le jeton machine',
       marie: 'Elle attend toujours. Le secret reste dans IAM.',
@@ -650,7 +650,7 @@ const mariePaulFr: Record<number, StepCopy> = {
   },
   5: {
     label: 'Ouvrir son compte',
-    note: "Le bearer machine reste sur cet appel. Pas de productCode dans le corps. IAM invente tnt-marie. POST /provisioning est hors de l'échange du JWT interne.",
+    note: "Le bearer machine reste sur cet appel. Pas de productCode dans le corps.\nIAM invente tnt-marie. POST /provisioning est hors de l'échange du JWT interne.",
     cast: {
       chapter: '3 · Son client naît',
       marie: "Propriétaire d'un nouveau client, tnt-marie.",
@@ -681,7 +681,7 @@ const mariePaulFr: Record<number, StepCopy> = {
   },
   8: {
     label: 'Lire son contexte',
-    note: "Seulement si le statut du login est AUTHENTICATED. La passerelle range la ligne. Un défi saute cet appel. Le bearer humain est utilisé, jamais le jeton machine.",
+    note: "Seulement si le login est AUTHENTICATED. La passerelle range la ligne.\nUn défi saute cet appel. Bearer humain, jamais le jeton machine.",
     cast: {
       chapter: "4 · L'inscription répond",
       marie: "Ses droits sont leases-read jusqu'à validUntil.",
@@ -691,7 +691,7 @@ const mariePaulFr: Record<number, StepCopy> = {
   },
   9: {
     label: "Réponse de l'inscription",
-    note: "C'est la réponse de son inscription. AUTHENTICATED renvoie le jeton humain et le contexte. Le jeton machine est absent. EMAIL_OTP_REQUIRED renvoie les identifiants du compte et le défi, sans contexte.",
+    note: "AUTHENTICATED renvoie le jeton humain et le contexte. Le jeton machine est absent.\nEMAIL_OTP_REQUIRED renvoie les identifiants du compte et le défi, sans contexte.",
     variants: { authenticated: 'Authentifiée', email: "Vérifier l'email" },
     cast: {
       chapter: "4 · L'inscription répond",
@@ -794,7 +794,7 @@ export function Sequence({
 
   return (
     <section className="lane-play">
-      <p>{summary}</p>
+      {summary ? <p>{summary}</p> : null}
       {step.cast ? (
         <div className="cast">
           <p className="cast-chapter">{step.cast.chapter}</p>
@@ -830,15 +830,16 @@ export function Sequence({
             const to = actors.indexOf(item.to);
             const start = Math.min(from, to) + 1;
             const end = Math.max(from, to) + 2;
+            const span = Math.max(end - start, 1);
             return (
               <div key={item.n} className="lane-row" style={{ gridTemplateColumns: columns }}>
-                {actors.map((actor) => (
-                  <span key={actor} className="lane-life" />
+                {actors.map((actor, index) => (
+                  <span key={actor} className="lane-life" style={{ gridColumn: index + 1, gridRow: 1 }} />
                 ))}
                 <button
                   type="button"
                   className="lane-msg"
-                  style={{ gridColumn: `${start} / ${end}` }}
+                  style={{ gridColumn: `${start} / ${end}`, gridRow: 1, '--span': span }}
                   data-back={from > to || undefined}
                   data-self={from === to || undefined}
                   aria-pressed={item.n === step.n}
@@ -850,6 +851,11 @@ export function Sequence({
               </div>
             );
           })}
+          <div className="lane-fill" style={{ gridTemplateColumns: columns }} aria-hidden="true">
+            {actors.map((actor, index) => (
+              <span key={actor} className="lane-life" style={{ gridColumn: index + 1 }} />
+            ))}
+          </div>
         </div>
       </div>
       <div className="sim">
@@ -887,9 +893,7 @@ export function Sequence({
           </pre>
           <pre className="sim-response">
             <span className="sim-k">{responseLabel}</span>
-            {'\n'}
-            {response.status}
-            {'\n\n'}
+            <span className="sim-status">{response.status}</span>
             {text(response.body)}
           </pre>
         </div>
@@ -905,9 +909,7 @@ export function IamPlayground({ scene = 'marie-paul' }: { scene?: 'marie-paul' |
   const playgrounds = [
     {
       id: 'marie-paul' as const,
-      summary: fr
-        ? 'Marie inscrit son compte. Le BFF appelle POST /signup. La passerelle ouvre le compte, puis le BFF donne une place à Paul.'
-        : 'Marie signs up. The BFF calls POST /signup. The gateway opens the account, then the BFF gives Paul a place.',
+      summary: '',
       actors: fr
         ? ['Marie', 'BFF', 'Passerelle', 'IAM', 'Cognito']
         : ['Marie', 'BFF', 'Gateway', 'IAM', 'Cognito'],
@@ -915,17 +917,13 @@ export function IamPlayground({ scene = 'marie-paul' }: { scene?: 'marie-paul' |
     },
     {
       id: 'sign-in' as const,
-      summary: fr
-        ? "Un BFF Escalia demande un jeton d'accès humain. Avec X-Tisseria-Tenant-Id, la réponse contient aussi le contexte."
-        : 'An Escalia BFF asks for a human access token. With X-Tisseria-Tenant-Id, the response also contains the context.',
+      summary: '',
       actors: fr ? ['BFF', 'Passerelle', 'IAM', 'Cognito'] : ['BFF', 'Gateway', 'IAM', 'Cognito'],
       steps: fr ? localize(signIn, signInFr, names) : signIn,
     },
     {
       id: 'call-escalia' as const,
-      summary: fr
-        ? 'Le BFF appelle un chemin produit. La passerelle émet un JWT interne H2M et joint le contexte. Escalia lit la copie de la bibliothèque.'
-        : 'The BFF calls a product path. The gateway mints an H2M internal JWT and attaches the context. Escalia reads the library copy.',
+      summary: '',
       actors: fr ? ['BFF', 'Passerelle', 'Escalia'] : ['BFF', 'Gateway', 'Escalia'],
       steps: fr ? localize(callEscalia, callEscaliaFr, names) : callEscalia,
     },

@@ -1,0 +1,19 @@
+{
+  "name": "challenge-totp",
+  "secrets": ["password"],
+  "request": {
+    "method": "POST",
+    "path": "/auth/login",
+    "body": {
+      "username": "alice@tisseria.example",
+      "productCode": "escalia"
+    }
+  },
+  "status": 200,
+  "response": {
+    "status": "CHALLENGE_REQUIRED",
+    "challenge": {
+      "type": "TOTP_MFA_REQUIRED"
+    }
+  }
+}

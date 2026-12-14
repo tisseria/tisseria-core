@@ -5,11 +5,36 @@ description: The gateway drops the context line after a membership change.
 
 <BackendTabs current="invalidation" />
 
-IAM writes `AccessContextInvalidated` when a membership is suspended, activated, removed, or when its roles change. It also writes one notice per active member when the definition of a role they still hold is replaced. That case is on [Roles](/docs/playground/roles). The membership keeps the same role code. The event says the cached access context is stale. It does not carry the new permissions or the new context.
+IAM writes `AccessContextInvalidated` when:
 
-The membership row and the outbox row are committed together, in the collection `outbox`. IAM does not send the message. `tisseria-job` runs alone. Its scheduler reads rows of type `AccessContextInvalidated` for `escalia` whose `publishedAt` is empty, sends `payload` unchanged, and writes `publishedAt` as a date after the broker acknowledges. The next pass skips that row. If the broker does not acknowledge, `publishedAt` stays empty and the row is sent again. A pass still running skips the next cron tick. The gateway does not call the outbox back. Kafka keeps the message until its consumer commits the offset. A repeated `invalidationId` is the same notice. A published row is removed after seven days. A row without a date stays.
+- a membership is suspended, activated, or removed
+- its roles change
+- the definition of a role they still hold is replaced — one notice per active member, see [Roles](/docs/playground/roles)
 
-The local job names the topic `tisseria.local.iam.escalia.events`. The scheduler is its own service, [Job](/docs/job).
+- The membership keeps the same role code
+- The event says the cached access context is stale
+- It does not carry the new permissions or the new context
+
+## Outbox
+
+The membership row and the outbox row are committed together, in the collection `outbox`. IAM does not send the message. `tisseria-job` runs alone.
+
+1. The scheduler reads `AccessContextInvalidated` rows for `escalia` whose `publishedAt` is empty.
+2. It sends `payload` unchanged.
+3. It writes `publishedAt` as a date after the broker acknowledges.
+
+| Case | Effect |
+| --- | --- |
+| Next pass | skips the published row |
+| Broker does not acknowledge | `publishedAt` stays empty, the row is sent again |
+| A pass still running | the next cron tick is skipped |
+| Repeated `invalidationId` | the same notice |
+| Published row | removed after seven days |
+| Row without a date | stays |
+
+The gateway does not call the outbox back. Kafka keeps the message until its consumer commits the offset.
+
+Local topic: `tisseria.local.iam.escalia.events`. Scheduler: [Job](/docs/job).
 
 ```json
 {
@@ -24,6 +49,24 @@ The local job names the topic `tisseria.local.iam.escalia.events`. The scheduler
 }
 ```
 
-`reason` is one of `MEMBERSHIP_SUSPENDED`, `MEMBERSHIP_ACTIVATED`, `MEMBERSHIP_REMOVED`, `MEMBERSHIP_ROLES_CHANGED`, `ROLE_DEFINITION_CHANGED`. `membershipId` is the place whose context changed.
+`reason`:
 
-Only the gateway consumes this event. It drops its cache line for that product, tenant, and membership. The next human call on `/api/**` reloads the context from IAM and attaches it to the request in `X-Tisseria-Access-Context`. The `tisseria-iam-lib` copy expires at `validUntil` and is replaced by that newer line. No product consumes Kafka, and no product calls `GET /access/context/me/{tenantId}` on every request. The simulation is on [Invalidation](/docs/playground/invalidation). Nothing on this page calls the gateway, IAM, or the broker.
+- `MEMBERSHIP_SUSPENDED`
+- `MEMBERSHIP_ACTIVATED`
+- `MEMBERSHIP_REMOVED`
+- `MEMBERSHIP_ROLES_CHANGED`
+- `ROLE_DEFINITION_CHANGED`
+
+`membershipId` is the place whose context changed.
+
+## Consumer
+
+Only the gateway consumes this event. It drops its cache line for that product, tenant, and membership.
+
+The next human call on `/api/**` reloads the context from IAM and attaches it in `X-Tisseria-Access-Context`.
+
+- The `tisseria-iam-lib` copy expires at `validUntil` and is replaced by that newer line
+- No product consumes Kafka
+- No product calls `GET /access/context/me/{tenantId}` on every request
+
+Simulation: [Invalidation](/docs/playground/invalidation).

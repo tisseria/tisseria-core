@@ -5,27 +5,92 @@ description: Jetons d'accès humain et machine, et le JWT interne reçu par le b
 
 <BackendTabs current="tokens" />
 
-L'appelant détient un jeton d'accès Cognito. Un backend produit, sur `/api/**`, reçoit un autre jeton : le JWT interne émis par la passerelle. `/auth/**` et `/access/**` conservent le bearer Cognito. La passerelle n'émet pas de JWT interne pour ces préfixes.
+Deux jetons distincts :
 
-`sub` sur le JWT interne est le sujet du fournisseur. Ce n'est pas un identifiant utilisateur interne.
+| Chemin | Jeton |
+| --- | --- |
+| `/api/**` | JWT interne émis par la passerelle |
+| `/auth/**`, `/access/**` | bearer Cognito. Pas de JWT interne |
+
+`sub` du JWT interne est le sujet du fournisseur. Ce n'est pas un identifiant utilisateur interne.
 
 ## Humain vers machine
 
-Un client humain, en général un BFF, obtient ce jeton avec `POST /auth/login` sur l'hôte du produit. Le corps contient le nom d'utilisateur et le mot de passe. Le secret client reste sur IAM.
+### Connexion
 
-La réponse est `200`. `status: AUTHENTICATED` signifie que `accessToken` est présent. Si l'en-tête `X-Tisseria-Tenant-Id` est présent, la même réponse contient `context` pour ce tenant et la passerelle écrit la ligne de cache. Sans cet en-tête, le jeton part seul. `status: CHALLENGE_REQUIRED` signifie qu'il n'y a pas encore de jeton : lisez `challenge.id` et `challenge.type`, puis `POST /auth/login/challenges/{challengeId}/respond` avec exactement un seul de `code`, `newPassword` ou `method`. Le défi ne contient pas de contexte. La réponse du défi en contient un lorsque le statut devient `AUTHENTICATED` et que l'en-tête tenant est présent.
+`POST /auth/login` sur l'hôte du produit.
 
-La passerelle émet le JWT interne plus tard, lorsque ce même jeton d'accès est présenté sur `/api/**`. Seul un client humain (`H2M`) du produit de l'hôte passe. Le claim interne `caller_type` vaut alors `H2M`. Un client machine enregistré sur `/api/**` reçoit `403` et aucun JWT interne n'est émis. Un jeton d'un produit est refusé sur l'autre hôte. `POST /signup` et `POST /provisioning` restent hors de cet échange : IAM reçoit le bearer d'origine.
+- Corps : nom d'utilisateur et mot de passe
+- Le secret client reste sur IAM
+- Réponse : `200`
 
-Lorsque le jeton d'accès approche de l'expiration, appelez `POST /auth/refresh` sur le même hôte. Le corps contient le nom d'utilisateur et le refresh token. N'envoyez pas le secret client. IAM appelle Cognito et ne conserve pas le refresh token. La réponse est un nouvel `accessToken`. La ligne de contexte dans la passerelle reste jusqu'à `validUntil` : un nouveau jeton ne change pas les droits.
+`AUTHENTICATED` — `accessToken` présent.
 
-Changer de tenant ne fabrique pas de jeton. Appelez `GET /access/context/me/{tenantId}` avec le même bearer humain. La réponse ne contient que ce tenant. Un membership absent donne `403`. Un jeton Cognito valide ne crée ni membership ni contexte `OWNER`.
+- Avec `X-Tisseria-Tenant-Id` : la réponse contient aussi `context` pour ce tenant, et la passerelle écrit la ligne de cache
+- Sans l'en-tête : le jeton part seul
 
-`POST /auth/logout` avec le bearer humain révoque la session Cognito. Le jeton d'accès déjà signé reste acceptable jusqu'à `exp`. Cet appel ne publie pas `AccessContextInvalidated`. La ligne de la passerelle reste jusqu'à `validUntil`, ou jusqu'à cet événement. Voir [Invalidation d'accès](/fr/docs/iam/backend/invalidation).
+`CHALLENGE_REQUIRED` — pas encore de jeton.
+
+- Lire `challenge.id` et `challenge.type`
+- Puis `POST /auth/login/challenges/{challengeId}/respond` avec exactement un de `code`, `newPassword` ou `method`
+- Le défi n'a pas de contexte
+- Un `context` n'apparaît que si le statut devient `AUTHENTICATED` **et** que l'en-tête tenant est présent
+
+### E-mail Cognito non vérifié
+
+IAM intercepte la connexion réussie.
+
+- Envoie le code (jeton d'accès déjà obtenu, configuration e-mail du pool)
+- Répond `CHALLENGE_REQUIRED` avec `challenge.type` `EMAIL_OTP_REQUIRED`
+- Le jeton n'est rendu qu'après `POST /auth/login/challenges/{challengeId}/respond` avec `code`
+
+### JWT interne
+
+La passerelle l'émet plus tard, quand le même jeton d'accès arrive sur `/api/**`.
+
+- Seul un client humain (`H2M`) passe. `caller_type` vaut `H2M`.
+- Un client machine enregistré sur `/api/**` reçoit `403`. Aucun JWT interne n'est émis.
+- Un jeton humain d'un autre produit est accepté sur `/api/**` lorsque la personne a un siège actif sur le produit de l'hôte pour le client du chemin. Le JWT interne porte alors ce produit, et le contexte d'accès est chargé avec lui.
+- Un JWT interne déjà émis pour un autre produit reste refusé, y compris sur `/tenants/**`.
+- `POST /signup` et `POST /provisioning` restent hors de cet échange : IAM reçoit le bearer d'origine.
+
+### Refresh
+
+`POST /auth/refresh` sur le même hôte.
+
+- Corps : nom d'utilisateur et refresh token
+- N'envoyez pas le secret client
+- IAM appelle Cognito et ne conserve pas le refresh token
+- Réponse : nouvel `accessToken`
+- La ligne de contexte dans la passerelle reste jusqu'à `validUntil`. Un nouveau jeton ne change pas les droits.
+
+### Changer de tenant
+
+Aucun jeton n'est émis. Appelez `GET /access/context/me/{tenantId}` avec le même bearer humain.
+
+- La réponse ne contient que ce tenant
+- Membership absent → `403`
+- Un jeton Cognito valide ne crée ni membership ni contexte `OWNER`
+
+### Déconnexion
+
+`POST /auth/logout` avec le bearer humain.
+
+- Révoque la session Cognito
+- Le jeton d'accès déjà signé reste acceptable jusqu'à `exp`
+- Ne publie pas `AccessContextInvalidated`
+- La ligne de la passerelle reste jusqu'à `validUntil`, ou jusqu'à cet événement
+
+Voir [Invalidation d'accès](/fr/docs/iam/backend/invalidation).
 
 ## Machine vers machine
 
-Un appelant machine obtient ce jeton avec `POST /auth/m2m/token` sur l'hôte du produit. Envoyez un objet JSON vide. N'envoyez pas le secret client. IAM utilise le client machine configuré pour le produit choisi par l'hôte. `403` signifie que le produit est inconnu ou que ce client n'est pas configuré.
+`POST /auth/m2m/token` sur l'hôte du produit.
+
+- Corps : objet JSON vide
+- N'envoyez pas le secret client
+- IAM utilise le client machine configuré pour le produit choisi par l'hôte
+- `403` : produit inconnu, ou client non configuré
 
 ```bash
 curl -s -X POST http://escalia.api.tisseria.com:8888/auth/m2m/token \
@@ -33,23 +98,35 @@ curl -s -X POST http://escalia.api.tisseria.com:8888/auth/m2m/token \
   -d '{}'
 ```
 
-Ce jeton ne s'utilise pas sur `/api/**`. Un client machine y reçoit `403`, sans JWT interne. `GET /auth/m2m/context` avec ce jeton renvoie le contexte machine. Un jeton humain sur cette route donne `403`.
+Ce jeton ne s'utilise pas sur `/api/**`. Un client machine y reçoit `403`, sans JWT interne.
+
+- `GET /auth/m2m/context` avec ce jeton → contexte machine
+- Un jeton humain sur cette route → `403`
 
 ## JWT interne
 
-Émis uniquement par la passerelle, après le contrôle du jeton Cognito, de l'hôte, du client enregistré et de la révocation. Le service produit le valide localement. Il n'appelle pas Cognito, et il n'appelle pas IAM pour vérifier la signature.
+Émis uniquement par la passerelle, après le contrôle du jeton Cognito, de l'hôte, du client enregistré et de la révocation.
+
+Le service produit le valide localement. Il n'appelle ni Cognito ni IAM pour la signature.
 
 | Claim | Signification |
 | --- | --- |
 | `iss` | Émetteur Tisseria configuré sur la passerelle |
 | `sub` | Sujet du fournisseur |
-| `exp`, `iat` | Durée courte. La valeur par défaut à l'émission est 900 secondes |
+| `exp`, `iat` | Durée courte. Défaut à l'émission : 900 secondes |
 | `jti` | Identifiant du jeton |
 | `token_use` | `access` |
 | `product_id` | `tisseria` ou `escalia`, selon le client enregistré |
 | `client_id` | Client Cognito qui a obtenu le jeton d'accès |
 | `caller_type` | `H2M` ou `M2M` |
 
-Le jeton interne ne porte pas la liste des permissions. Sur `/api/**`, la passerelle joint le contexte en cache dans `X-Tisseria-Access-Context`. Le backend lit cette copie. L'[accès effectif](/fr/docs/iam?tab=access) reste le calcul d'IAM lorsque la ligne manque.
+Le jeton interne ne porte pas la liste des permissions.
 
-La clé privée de signature reste sur la passerelle. Les backends ne reçoivent que le JWKS public. Les contrôles et la configuration Spring sont sur [Intégration Spring](/fr/docs/iam/backend/spring). Les deux parcours d'appelant sont dessinés dans [Connexion](/fr/docs/playground/sign-in) et [Appeler Escalia](/fr/docs/playground/call-escalia).
+- Sur `/api/**`, la passerelle joint le contexte en cache dans `X-Tisseria-Access-Context`
+- Le backend lit cette copie
+- L'[accès effectif](/fr/docs/iam?tab=access) reste le calcul d'IAM lorsque la ligne manque
+- La clé privée reste sur la passerelle. Les backends reçoivent le JWKS public
+
+Contrôles Spring : [Intégration Spring](/fr/docs/products/spring).
+
+Parcours : [Connexion](/fr/docs/playground/sign-in) et [Appeler Escalia](/fr/docs/playground/call-escalia).

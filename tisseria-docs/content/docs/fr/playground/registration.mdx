@@ -3,6 +3,11 @@ title: Enregistrement
 description: Le BFF ouvre un compte sur la passerelle, puis donne une place sur ce client.
 ---
 
-Chaque numéro fait avancer l'enregistrement : Marie arrive sans client, le BFF appelle `POST /signup`, la passerelle ouvre le compte et renvoie le jeton humain avec le contexte, puis le BFF ajoute Paul sur ce même client. Le panneau montre la requête et la réponse. Cette page n'appelle ni la passerelle, ni IAM, ni Cognito, ni un backend produit.
+Simulation. Aucun appel à la passerelle, IAM, Cognito ou un backend produit.
+
+1. Marie arrive sans client.
+2. Le BFF appelle `POST /signup`.
+3. La passerelle ouvre le compte et renvoie le jeton humain avec le contexte.
+4. Le BFF ajoute Paul sur ce client.
 
 <IamPlayground scene="marie-paul" />

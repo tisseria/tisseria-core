@@ -5,13 +5,15 @@ description: Terraform, secrets, IAM, le catalogue, puis la passerelle. Dans cet
 
 Un produit n'est pas une ligne en base. Enregistrez-le dans l'ordre ci-dessous. IAM lit le résultat au démarrage. Un `client_id` absent de cette configuration est refusé.
 
-`productCode` est en minuscules et stable. L'hôte public est ce code suivi de `.api.tisseria.com`, par exemple `docflow.api.tisseria.com`. `api.tisseria.com` reste le produit `tisseria`.
+- `productCode` : minuscules, stable
+- Hôte public : le code, puis `.api.tisseria.com` (exemple : `docflow.api.tisseria.com`)
+- `api.tisseria.com` reste le produit `tisseria`
 
 <ol className="reg-timeline">
   <li>
     <h2>Terraform</h2>
     <p>L'environnement a déjà un user pool Cognito. N'en créez pas un par produit. Terraform ajoute deux app clients dans ce pool : un client humain et un client machine.</p>
-    <p>Ce Terraform n'est pas encore dans ce dépôt. Le guide n'est pas publié : <a href="/fr/docs/terraform">Terraform</a>.</p>
+    <p>Ce Terraform n'est pas encore dans ce dépôt. Le guide n'est pas publié : <a href="/fr/docs/products/terraform">Terraform</a>.</p>
   </li>
   <li>
     <h2>Secrets</h2>
@@ -44,7 +46,7 @@ Un produit n'est pas une ligne en base. Enregistrez-le dans l'ordre ci-dessous. 
   </li>
   <li>
     <h2>Catalogue</h2>
-    <p>Service <code>tisseria-security-catalog</code>. Fichier <code>src/main/resources/datas/products/docflow.yml</code> lorsque le code produit est <code>docflow</code>. Le nom du fichier est le code produit. Ce fichier est l'ACL de ce produit : modules, permissions et <code>catalogVersion</code>. IAM ne le copie pas.</p>
+    <p>Module <code>tisseria-security-catalog-permissions</code>. Fichier <code>src/main/resources/datas/products/docflow.yml</code> lorsque le code produit est <code>docflow</code>. Le nom du fichier est le code produit. Ce fichier est l'ACL de ce produit : modules, permissions et <code>catalogVersion</code>. Le service catalogue le charge depuis ce jar. IAM ne le copie pas.</p>
     <p>La passerelle le publie déjà en <code>GET /v1/products/permissions</code>. L'hôte choisit le produit. <code>docflow.api.tisseria.com</code> lit <code>datas/products/docflow.yml</code>.</p>
   </li>
   <li>
@@ -63,5 +65,9 @@ Un produit n'est pas une ligne en base. Enregistrez-le dans l'ordre ci-dessous. 
     - Host=docflow.api.tisseria.com
     - Path=/api/**`}</code></pre>
     <p>Sous <code>tisseria.gateway.services.products</code>, <code>docflow</code> est l'adresse du backend de ce produit. La route des permissions doit atteindre <code>tisseria-security-catalog</code>, le service qui lit le fichier de l'étape 4.</p>
+  </li>
+  <li>
+    <h2>Backend du produit</h2>
+    <p>Application Spring Boot du produit, sur le modèle d'Escalia. Dépendance <code>tisseria-iam-lib</code>, <code>application.yml</code> (<code>product-id</code>, <code>TISSERIA_JWT_ISSUER</code>, <code>TISSERIA_JWT_JWKS_URI</code>), puis <code>@RequireAllEffectivePermissions</code> ou <code>@RequireAnyEffectivePermissions</code> sur chaque route métier. Le guide est <a href="/fr/docs/products/spring">Intégration Spring</a>.</p>
   </li>
 </ol>

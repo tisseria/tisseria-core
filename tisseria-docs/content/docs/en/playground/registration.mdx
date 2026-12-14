@@ -3,6 +3,11 @@ title: Registration
 description: The BFF opens an account on the gateway, then gives a place on that customer.
 ---
 
-Each number moves the registration: Marie arrives with no customer, the BFF calls `POST /signup`, the gateway opens the account and returns the human token with the context, then the BFF adds Paul to that same customer. The panel shows the request and the response. Nothing on this page calls the gateway, IAM, Cognito, or a product backend.
+Simulation. Nothing on this page calls the gateway, IAM, Cognito, or a product backend.
+
+1. Marie arrives with no customer.
+2. The BFF calls `POST /signup`.
+3. The gateway opens the account and returns the human token with the context.
+4. The BFF adds Paul to that customer.
 
 <IamPlayground scene="marie-paul" />

@@ -5,13 +5,15 @@ description: Terraform, secrets, IAM, the catalog, then the gateway. In that ord
 
 A product is not a row in a database. Register it in the order below. IAM reads the result at startup. A `client_id` that is not in this configuration is refused.
 
-`productCode` is lowercase and stable. The public host is that code followed by `.api.tisseria.com`, for example `docflow.api.tisseria.com`. `api.tisseria.com` stays the product `tisseria`.
+- `productCode`: lowercase, stable
+- Public host: the code, then `.api.tisseria.com` (example: `docflow.api.tisseria.com`)
+- `api.tisseria.com` stays the product `tisseria`
 
 <ol className="reg-timeline">
   <li>
     <h2>Terraform</h2>
     <p>The environment already has one Cognito user pool. Do not create a pool per product. Terraform adds two app clients in that pool: one human client and one machine client.</p>
-    <p>That Terraform is not in this repository yet. The guide is not published: <a href="/docs/terraform">Terraform</a>.</p>
+    <p>That Terraform is not in this repository yet. The guide is not published: <a href="/docs/products/terraform">Terraform</a>.</p>
   </li>
   <li>
     <h2>Secrets</h2>
@@ -44,7 +46,7 @@ A product is not a row in a database. Register it in the order below. IAM reads 
   </li>
   <li>
     <h2>Catalog</h2>
-    <p>Service <code>tisseria-security-catalog</code>. File <code>src/main/resources/datas/products/docflow.yml</code> when the product code is <code>docflow</code>. The file name is the product code. This file is the ACL of that product: modules, permissions, and <code>catalogVersion</code>. IAM does not copy it.</p>
+    <p>Module <code>tisseria-security-catalog-permissions</code>. File <code>src/main/resources/datas/products/docflow.yml</code> when the product code is <code>docflow</code>. The file name is the product code. This file is the ACL of that product: modules, permissions, and <code>catalogVersion</code>. The catalog service loads it from that jar. IAM does not copy it.</p>
     <p>The gateway already publishes it as <code>GET /v1/products/permissions</code>. The host selects the product. <code>docflow.api.tisseria.com</code> reads <code>datas/products/docflow.yml</code>.</p>
   </li>
   <li>
@@ -63,5 +65,9 @@ A product is not a row in a database. Register it in the order below. IAM reads 
     - Host=docflow.api.tisseria.com
     - Path=/api/**`}</code></pre>
     <p>Under <code>tisseria.gateway.services.products</code>, <code>docflow</code> is the address of that product backend. The permissions route must reach <code>tisseria-security-catalog</code>, the service that reads the file from step 4.</p>
+  </li>
+  <li>
+    <h2>Product backend</h2>
+    <p>Spring Boot application for the product, using Escalia as the model. Depend on <code>tisseria-iam-lib</code>, set <code>application.yml</code> (<code>product-id</code>, <code>TISSERIA_JWT_ISSUER</code>, <code>TISSERIA_JWT_JWKS_URI</code>), then put <code>@RequireAllEffectivePermissions</code> or <code>@RequireAnyEffectivePermissions</code> on each business route. The guide is <a href="/docs/products/spring">Spring integration</a>.</p>
   </li>
 </ol>

@@ -64,8 +64,29 @@ function quickRailIcon(url: string) {
   if (url.includes('/job')) return Workflow;
   if (url.includes('/catalog')) return LibraryBig;
   if (url.includes('/playground')) return FlaskConical;
-  if (url.includes('/localhost') || url.includes('/terraform')) return Blocks;
+  if (url.includes('/localhost') || url.includes('/products')) return Blocks;
   return BookOpen;
+}
+
+function railMatchScore(url: string, pathname: string, homeHref: string): number {
+  if (url === homeHref) return pathname === homeHref ? url.length : 0;
+  if (pathname === url) return url.length + 1;
+  const section = url.split('/').slice(0, -1).join('/');
+  if (section.length > 1 && (pathname === section || pathname.startsWith(`${section}/`))) return section.length;
+  if (pathname.startsWith(`${url}/`)) return url.length;
+  return 0;
+}
+
+function firstPageUrl(node: NavNode): string {
+  if (node.type === 'page') return node.url;
+  if (node.type === 'folder') {
+    if (node.url) return node.url;
+    for (const child of node.children) {
+      const found = firstPageUrl(child);
+      if (found) return found;
+    }
+  }
+  return '';
 }
 
 function SidebarBranch({
@@ -95,6 +116,7 @@ function SidebarBranch({
 
   if (node.type === 'page') {
     const active = pathname === node.url;
+    const Icon = depth === 0 ? quickRailIcon(node.url) : null;
     return (
       <Link
         href={node.url}
@@ -102,6 +124,7 @@ function SidebarBranch({
         aria-current={active ? 'page' : undefined}
         onClick={onNavigate}
       >
+        {Icon ? <Icon size={18} strokeWidth={1.75} aria-hidden="true" /> : null}
         <span className="docnav-item-text">{node.name}</span>
       </Link>
     );
@@ -113,6 +136,7 @@ function SidebarBranch({
   const isClosed = !searching && closedFolders.includes(key);
   const isOpen = !isClosed;
   const isSelfActive = Boolean(node.url && pathname === node.url);
+  const SectionIcon = depth === 0 ? quickRailIcon(firstPageUrl(node)) : null;
 
   return (
     <div className={`docnav-folder ${depth > 0 ? 'is-nested' : ''}`}>
@@ -125,6 +149,7 @@ function SidebarBranch({
               aria-current={isSelfActive ? 'page' : undefined}
               onClick={onNavigate}
             >
+              {SectionIcon ? <SectionIcon size={18} strokeWidth={1.75} aria-hidden="true" /> : null}
               <span>{node.name}</span>
             </Link>
             <button
@@ -144,6 +169,7 @@ function SidebarBranch({
             aria-expanded={isOpen}
             onClick={() => onToggleFolder(key)}
           >
+            {SectionIcon ? <SectionIcon size={18} strokeWidth={1.75} aria-hidden="true" /> : null}
             <span className="docnav-folder-label">{node.name}</span>
             <ChevronRight size={15} className={`docnav-chevron ${isOpen ? 'is-open' : ''}`} />
           </button>
@@ -281,7 +307,7 @@ export function DocSidebar({
           className={`docnav-item docnav-home ${pathname === homeHref ? 'active' : ''}`}
           onClick={onNavigate}
         >
-          <Home size={15} aria-hidden="true" />
+          <Home size={18} strokeWidth={1.75} aria-hidden="true" />
           <span className="docnav-item-text">{isFr ? 'Accueil' : 'Home'}</span>
         </Link>
 
@@ -368,7 +394,9 @@ export function DocSidebar({
           <nav className="docnav-rail" aria-label={isFr ? 'Raccourcis documentation' : 'Documentation shortcuts'}>
             {railLinks.map((item) => {
               const Icon = item.url === homeHref ? Home : quickRailIcon(item.url);
-              const active = pathname === item.url || (item.url !== homeHref && pathname.startsWith(`${item.url}/`));
+              const score = railMatchScore(item.url, pathname, homeHref);
+              const best = railLinks.reduce((max, other) => Math.max(max, railMatchScore(other.url, pathname, homeHref)), 0);
+              const active = score > 0 && score === best;
               return (
                 <Link
                   key={item.url}

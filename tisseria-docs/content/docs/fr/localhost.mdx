@@ -3,7 +3,7 @@ title: LocalHost Config
 description: Hôtes, ports et variables d'une machine de développement.
 ---
 
-Les hôtes et les ports ci-dessous sont les valeurs locales habituelles. Chaque développeur peut les changer. Le reste de ce site utilise ces valeurs dans ses exemples. Si votre machine en utilise d'autres, utilisez les vôtres.
+Valeurs locales habituelles. Chaque développeur peut les changer. Les exemples de ce site les utilisent.
 
 ## Hôtes
 
@@ -14,7 +14,12 @@ Associez les hôtes produit à cette machine :
 127.0.0.1 escalia.api.tisseria.com
 ```
 
-`api.tisseria.com` sélectionne le produit `tisseria`. `escalia.api.tisseria.com` sélectionne `escalia`. Un jeton d'un produit est refusé sur l'autre hôte.
+| Hôte | Produit |
+| --- | --- |
+| `api.tisseria.com` | `tisseria` |
+| `escalia.api.tisseria.com` | `escalia` |
+
+Un jeton humain d'un autre produit est accepté sur l'hôte seulement si la personne a un siège actif sur ce produit pour le client demandé. Un JWT interne déjà émis pour un autre produit reste refusé.
 
 ## Ports
 
@@ -31,7 +36,10 @@ Appelez l'hôte de la passerelle, pas le port d'IAM ni celui d'un service produi
 
 Démarrez la passerelle, IAM et le catalogue de sécurité avec le profil `local`.
 
-La passerelle garde la clé de signature interne. Le fichier local habituel, lu depuis le répertoire de travail de la passerelle, est `file:.local-secrets/tisseria-internal-jwt-private.pem`. Générez-le une fois depuis `tisseria-api-gateway` :
+Clé de signature interne : sur la passerelle.
+
+- Fichier local habituel, lu depuis le répertoire de travail de la passerelle : `file:.local-secrets/tisseria-internal-jwt-private.pem`
+- Générer une fois depuis `tisseria-api-gateway` :
 
 ```bash
 ./docs/generate-local-jwt-keys.sh
@@ -41,8 +49,8 @@ Le script n'écrase pas une clé déjà présente. Un autre chemin se règle ave
 
 | Variable | Où | Valeur locale habituelle |
 | --- | --- | --- |
-| `TISSERIA_INTERNAL_JWT_ISSUER` | Passerelle et chaque service produit | `https://identity.tisseria.local` |
-| `TISSERIA_INTERNAL_JWT_JWKS_URI` | Services produit | `http://api.tisseria.com:8888/.well-known/jwks.json` |
+| `TISSERIA_JWT_ISSUER` | Passerelle et chaque service produit | `https://identity.tisseria.local` |
+| `TISSERIA_JWT_JWKS_URI` | Services produit | `http://api.tisseria.com:8888/.well-known/jwks.json` |
 | `TISSERIA_INTERNAL_JWT_ACCESS_TTL` | Passerelle | `900` |
 | `TISSERIA_HUMAN_CLIENT_SECRET` | IAM | le secret du client humain Tisseria, uniquement sur cette machine |
 | `TISSERIA_MACHINE_CLIENT_SECRET` | IAM et la passerelle | le secret du client machine Tisseria, uniquement sur cette machine |

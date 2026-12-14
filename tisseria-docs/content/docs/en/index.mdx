@@ -3,8 +3,22 @@ title: Overview
 description: Services published on the Tisseria gateway.
 ---
 
-The home page lists the services. Each card opens that service.
+## Services
 
-[IAM](/docs/iam) is sign-in, effective access, and the way a product backend trusts the gateway. [Job](/docs/job) sends outbox rows. It is not part of IAM: each configuration line is a scheduler and names its own topic. [Catalog](/docs/catalog) is the ACL of the product selected by the host. Simulations live in the Playground menu, starting with [Registration](/docs/playground/registration). [LocalHost Config](/docs/localhost) is the hosts, ports, and variables for a developer machine. [Register a product](/docs/register-a-product) is the order for a new product: Terraform, secrets, IAM, the catalog, then the gateway.
+- [IAM](/docs/iam) — sign-in, effective access, how a product backend trusts the gateway
+- [Job](/docs/job) — sends outbox rows. One scheduler per line, with its own topic. Not part of IAM
+- [Catalog](/docs/catalog) — ACL of the product selected by the host
+- [Registration](/docs/playground/registration) — simulations (Playground menu)
+- [LocalHost Config](/docs/localhost) — hosts, ports, and variables for a developer machine
+- [Products](/docs/products/register-a-product) — registration, [Spring integration](/docs/products/spring), Terraform
 
-`api.tisseria.com` selects the product `tisseria`. `escalia.api.tisseria.com` selects `escalia`. The host names and ports on a developer machine are local settings. Routes under `/internal/` stay off this site.
+## Hosts
+
+| Host | Product |
+| --- | --- |
+| `api.tisseria.com` | `tisseria` |
+| `escalia.api.tisseria.com` | `escalia` |
+
+Host names and ports on a developer machine are local settings.
+
+Routes under `/internal/` are not documented here.

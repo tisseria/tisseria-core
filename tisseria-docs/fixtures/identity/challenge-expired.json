@@ -1,0 +1,31 @@
+{
+  "name": "challenge-expired",
+  "steps": [
+    {
+      "secrets": ["password"],
+      "request": {
+        "method": "POST",
+        "path": "/auth/login",
+        "body": {
+          "username": "alice@tisseria.example",
+          "productCode": "escalia"
+        }
+      },
+      "status": 200,
+      "response": {
+        "status": "CHALLENGE_REQUIRED"
+      }
+    },
+    {
+      "clock": "2s",
+      "request": {
+        "method": "POST",
+        "path": "/auth/login/challenges/{challengeId}/respond",
+        "body": {
+          "productCode": "escalia"
+        }
+      },
+      "status": 410
+    }
+  ]
+}

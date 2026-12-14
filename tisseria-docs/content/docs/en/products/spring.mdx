@@ -1,0 +1,286 @@
+---
+title: Spring integration
+description: Product backend on Spring Boot, tisseria-iam-lib, configuration, and permission annotations. Escalia is the example.
+---
+
+Product backend. Escalia is the example.
+
+Platform registration (Terraform, secrets, Cognito clients, catalog, routes): [Register a product](/docs/products/register-a-product).
+
+- The BFF calls the product host on the gateway, for example `escalia.api.tisseria.com`
+- The backend does not see Cognito
+- On `/api/**` it receives the gateway JWT and `X-Tisseria-Access-Context`
+
+## Spring Boot product
+
+A Spring Boot application.
+
+- Business routes: `/api/v1/**`
+- The gateway routes `https://escalia.api.tisseria.com/api/**` to this process
+
+Process dependencies:
+
+- `spring-boot-starter-webmvc`
+- `spring-boot-starter-security`
+- `spring-boot-starter-oauth2-resource-server`
+- `tisseria-iam-lib`
+
+`spring-boot-starter-actuator` serves health. The backend declares no Cognito client, no secret, and no call to `GET /access/context/me/{tenantId}` on each request.
+
+## IAM library
+
+`tisseria-iam-lib` brings:
+
+- the JWT decoder
+- the annotation aspect
+- the checker that reads `X-Tisseria-Access-Context`
+- the account-opening client, when `gateway-base-url` is set
+
+The decoder is created when `tisseria.security.jwt.jwk-set-uri` is set and no other `JwtDecoder` exists. The library checker is created when no other `EffectivePermissionChecker` exists.
+
+IAM recalculates access itself. A product keeps the library checker.
+
+<CodeTabs labels={['Maven']}>
+
+```xml
+<dependency>
+  <groupId>com.tisseria</groupId>
+  <artifactId>tisseria-iam-lib</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+</CodeTabs>
+
+Filter chain:
+
+- stateless
+- health stays public
+- `/api/v1/**` requires the JWT
+- every other path is denied
+- the `JwtDecoder` bean is the library bean
+
+<CodeTabs labels={['Kotlin', 'Java']}>
+
+```kotlin
+@Bean
+fun productSecurityFilterChain(http: HttpSecurity, jwtDecoder: JwtDecoder): SecurityFilterChain =
+    http
+        .csrf { it.disable() }
+        .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+        .authorizeHttpRequests { auth ->
+            auth
+                .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers("/api/v1/**").authenticated()
+                .anyRequest().denyAll()
+        }
+        .oauth2ResourceServer { oauth ->
+            oauth.jwt { jwt -> jwt.decoder(jwtDecoder) }
+        }
+        .build()
+```
+
+```java
+@Bean
+SecurityFilterChain productSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+            .requestMatchers("/api/v1/**").authenticated()
+            .anyRequest().denyAll())
+        .oauth2ResourceServer(oauth -> oauth
+            .jwt(jwt -> jwt.decoder(jwtDecoder)))
+        .build();
+}
+```
+
+</CodeTabs>
+
+## Configuration
+
+Three settings. The two addresses stay separate.
+
+<CodeTabs labels={['Escalia', 'Tisseria']}>
+
+```yaml
+tisseria:
+  security:
+    product-id: ${TISSERIA_SECURITY_PRODUCT_ID:escalia}
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_JWT_ISSUER:https://identity.tisseria.local}
+      jwk-set-uri: ${TISSERIA_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
+```
+
+```yaml
+tisseria:
+  security:
+    product-id: ${TISSERIA_SECURITY_PRODUCT_ID:tisseria}
+    jwt:
+      mode: tisseria-internal
+      issuer-uri: ${TISSERIA_JWT_ISSUER:https://identity.tisseria.local}
+      jwk-set-uri: ${TISSERIA_JWT_JWKS_URI:http://api.tisseria.com:8888/.well-known/jwks.json}
+```
+
+</CodeTabs>
+
+| Setting | Variable | Role |
+| --- | --- | --- |
+| `product-id` | `TISSERIA_SECURITY_PRODUCT_ID` | Product code of this process. A JWT whose `product_id` differs is rejected. |
+| `issuer-uri` | `TISSERIA_JWT_ISSUER` | `iss` claim. Same value as the gateway. |
+| `jwk-set-uri` | `TISSERIA_JWT_JWKS_URI` | Public JWKS. Locally: `http://api.tisseria.com:8888/.well-known/jwks.json`. |
+
+`mode` already defaults to `tisseria-internal`. The signing private key stays on the gateway (`TISSERIA_INTERNAL_JWT_SIGNING_PRIVATE_KEY_LOCATION`). The product backend never receives it.
+
+In `tisseria-internal` mode the decoder requires:
+
+- a signature that matches the JWKS
+- `iss` equal to `issuer-uri`
+- `exp`, `sub`
+- `token_use` equal to `access`
+- `product_id` equal to `product-id` when that property is set
+- a non-empty `client_id`
+- `caller_type` equal to `H2M` or `M2M`
+
+`audience` is checked only when `tisseria.security.jwt.audience` is not empty.
+
+## Permissions
+
+The JWT identifies the caller. It does not carry permissions.
+
+- On `/api/**` the gateway attaches the cached context in `X-Tisseria-Access-Context`
+- The library copies that header into memory (product, tenant, subject) until `validUntil`
+- A newer line replaces the copy
+- The controller does not call IAM again
+
+Each business operation carries an annotation on the HTTP method.
+
+The code comes from the product YAML, `tisseria-security-catalog-permissions/src/main/resources/datas/products/escalia.yml`. That module's build turns it into a constant. `leases-read` becomes `EscaliaPermissions.LEASES_READ`. The annotation receives that constant. At runtime it is still the string `leases-read`.
+
+<CodeTabs labels={['Maven']}>
+
+```xml
+<dependency>
+  <groupId>com.tisseria</groupId>
+  <artifactId>tisseria-security-catalog-permissions</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+</CodeTabs>
+
+- `@RequireAllEffectivePermissions` — every code
+- `@RequireAnyEffectivePermissions` — one code is enough
+- A method carries one of them
+- The path parameter is named `tenantId`
+- Missing from the effective context → `403`, the method does not run
+
+<CodeTabs labels={['Kotlin', 'Java']}>
+
+```kotlin
+@GetMapping("/api/v1/tenants/{tenantId}/leases")
+@RequireAllEffectivePermissions(EscaliaPermissions.LEASES_READ)
+fun list(@PathVariable tenantId: String): Map<String, String>
+
+@PostMapping("/api/v1/tenants/{tenantId}/collaborators")
+@RequireAllEffectivePermissions(EscaliaPermissions.COLLABORATORS_CREATE)
+fun create(@PathVariable tenantId: String, @RequestBody body: Map<String, Any?>): Map<String, Any?>
+
+@GetMapping("/api/v1/tenants/{tenantId}/leases/export")
+@RequireAllEffectivePermissions("leases-export")
+fun export(@PathVariable tenantId: String): Map<String, String>
+```
+
+```java
+@GetMapping("/api/v1/tenants/{tenantId}/leases")
+@RequireAllEffectivePermissions(EscaliaPermissions.LEASES_READ)
+Map<String, String> list(@PathVariable String tenantId);
+
+@PostMapping("/api/v1/tenants/{tenantId}/collaborators")
+@RequireAllEffectivePermissions(EscaliaPermissions.COLLABORATORS_CREATE)
+Map<String, Object> create(@PathVariable String tenantId, @RequestBody Map<String, Object> body);
+
+@GetMapping("/api/v1/tenants/{tenantId}/leases/export")
+@RequireAllEffectivePermissions("leases-export")
+Map<String, String> export(@PathVariable String tenantId);
+```
+
+</CodeTabs>
+
+- `EscaliaPermissions.LEASES_READ` is in the Escalia catalog: a role that has `leases-read` is allowed
+- `EscaliaPermissions.COLLABORATORS_CREATE` is in the same YAML: a role that has `collaborators-create` is allowed
+- `leases-export` stays a literal: it is not in the YAML, so there is no constant, and the attached context cannot contain it. The call stays `403`
+- Add the code to the YAML, then rebuild the module, before requiring it through a constant
+- The `OWNER` role does not replace the annotation
+
+Only case for `allowWithoutMembership = true`: opening the first tenant, on `@RequireAllEffectivePermissions`. Once the caller has a membership, the codes are required again.
+
+## Account opening
+
+A product that creates the first account calls the gateway through `IamAccountClient`.
+
+The bean exists when `tisseria.security.account.gateway-base-url` is set. The address is the product host on the gateway.
+
+```yaml
+tisseria:
+  security:
+    account:
+      gateway-base-url: https://escalia.api.tisseria.com
+```
+
+The library registers Spring Boot's `RestClient.Builder` and uses it for this call. Connect timeout: 5 seconds. Read timeout: 10 seconds. Redirects are refused. The machine token stays in the library until it expires.
+
+<CodeTabs labels={['Kotlin', 'Java']}>
+
+```kotlin
+@Service
+class AccountOpening(private val accounts: IamAccountClient) {
+    fun open(username: String, email: String, password: String, consumerReference: String): OpenedAccount =
+        accounts.openAccount(OpenAccount(username, email, password, consumerReference))
+}
+```
+
+```java
+@Service
+public class AccountOpening {
+
+    private final IamAccountClient accounts;
+
+    public AccountOpening(IamAccountClient accounts) {
+        this.accounts = accounts;
+    }
+
+    public OpenedAccount open(String username, String email, String password, String consumerReference) {
+        return this.accounts.openAccount(new OpenAccount(username, email, password, consumerReference));
+    }
+
+}
+```
+
+</CodeTabs>
+
+`OpenedAccount` carries `tenantId`, `membershipId`, `role`, and `origin`.
+
+## Collaborator
+
+The same client records a collaborator. `createCollaborator` sends `username`, `firstName`, and `lastName` to the gateway, `POST /tenants/{tenantId}/collaborators`, with the token the product already received. IAM writes these three fields on the membership document root. Email and phone are not written on that document.
+
+```kotlin
+accounts.createCollaborator(
+    accessToken,
+    tenantId,
+    NewCollaborator(username, firstName, lastName, email, roles),
+)
+```
+
+`CreatedCollaborator` carries `membershipId`, `username`, `firstName`, `lastName`, and `loginUsername`. A temporary password, when present, is left out of `toString`.
+
+The product directory uses the same client. It requires `memberships-read` and calls `GET /tenants/{tenantId}/memberships`. `PLATFORM_GRANT` seats are left out.
+
+```kotlin
+@GetMapping("/api/v1/tenants/{tenantId}/collaborators")
+@RequireAllEffectivePermissions(EscaliaPermissions.MEMBERSHIPS_READ)
+fun list(@PathVariable tenantId: String): List<CollaboratorSeat>
+```

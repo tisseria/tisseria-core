@@ -1,0 +1,19 @@
+{
+  "name": "escalia-permissions-include-collaborators-create",
+  "request": {
+    "base": "catalog",
+    "method": "GET",
+    "path": "/api/v1/products/escalia/permissions"
+  },
+  "status": 200,
+  "response": {
+    "productCode": "escalia",
+    "catalogVersion": "1.0.7",
+    "permissions": [
+      {
+        "code": "collaborators-create",
+        "subModuleKey": "administration::collaborators"
+      }
+    ]
+  }
+}

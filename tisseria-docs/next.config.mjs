@@ -14,7 +14,10 @@ const config = {
     const relocated = [
       ['/docs/human', '/docs/playground/registration'],
       ['/docs/machine', '/docs/iam/backend/tokens'],
-      ['/docs/backend', '/docs/iam/backend/spring'],
+      ['/docs/backend', '/docs/products/spring'],
+      ['/docs/iam/backend/spring', '/docs/products/spring'],
+      ['/docs/register-a-product', '/docs/products/register-a-product'],
+      ['/docs/terraform', '/docs/products/terraform'],
       ['/docs/modules', '/docs/iam'],
       ['/docs/iam/identity', '/docs/iam?tab=identity'],
       ['/docs/iam/access', '/docs/iam?tab=access'],

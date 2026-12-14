@@ -1,0 +1,37 @@
+{
+  "name": "challenge-email",
+  "steps": [
+    {
+      "secrets": ["password"],
+      "request": {
+        "method": "POST",
+        "path": "/auth/login",
+        "body": {
+          "username": "marie@escalia.example",
+          "productCode": "escalia"
+        }
+      },
+      "status": 200,
+      "response": {
+        "status": "CHALLENGE_REQUIRED",
+        "challenge": {
+          "type": "EMAIL_OTP_REQUIRED"
+        }
+      }
+    },
+    {
+      "mail": "code",
+      "request": {
+        "method": "POST",
+        "path": "/auth/login/challenges/{challengeId}/respond",
+        "body": {
+          "productCode": "escalia"
+        }
+      },
+      "status": 200,
+      "response": {
+        "status": "AUTHENTICATED"
+      }
+    }
+  ]
+}

@@ -83,8 +83,8 @@ components:
           example: usr-marie
         tenantId:
           type: string
-          description: Customer public code (TXXX-XXXX-XXX).
-          example: T3NP-4WQ7-K2H
+          description: Customer public code (TXX-X-XX). Legacy identifiers such as local and TXXX-XXXX-XXX remain accepted.
+          example: T7K-2-9H
         membershipId:
           type: string
           description: Collaborator public code stored as membershipId (MXXX-XXXX-XXX).

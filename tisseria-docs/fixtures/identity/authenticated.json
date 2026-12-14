@@ -1,0 +1,16 @@
+{
+  "name": "authenticated",
+  "secrets": ["password"],
+  "request": {
+    "method": "POST",
+    "path": "/auth/login",
+    "body": {
+      "username": "alice@tisseria.example",
+      "productCode": "escalia"
+    }
+  },
+  "status": 200,
+  "response": {
+    "status": "AUTHENTICATED"
+  }
+}

@@ -3,7 +3,7 @@ title: LocalHost Config
 description: Hosts, ports, and variables for a developer machine.
 ---
 
-The hosts and ports below are the usual local defaults. Each developer can change them. The rest of this site uses these defaults in its examples. If your machine uses other values, use those.
+Usual local defaults. Each developer can change them. The examples on this site use these values.
 
 ## Hosts
 
@@ -14,7 +14,12 @@ Map the product hosts to this machine:
 127.0.0.1 escalia.api.tisseria.com
 ```
 
-`api.tisseria.com` selects the product `tisseria`. `escalia.api.tisseria.com` selects `escalia`. A token for one product is refused on the other host.
+| Host | Product |
+| --- | --- |
+| `api.tisseria.com` | `tisseria` |
+| `escalia.api.tisseria.com` | `escalia` |
+
+A human token for another product is accepted on the host only when the person has an active seat on that product for the requested tenant. An internal JWT already minted for another product stays refused.
 
 ## Ports
 
@@ -31,7 +36,10 @@ Call the gateway host, not the port of IAM or of a product service.
 
 Start the gateway, IAM, and the security catalog with the `local` profile.
 
-The gateway keeps the internal signing key. The usual local file, read from the gateway working directory, is `file:.local-secrets/tisseria-internal-jwt-private.pem`. Generate it once from `tisseria-api-gateway`:
+Internal signing key: on the gateway.
+
+- Usual local file, read from the gateway working directory: `file:.local-secrets/tisseria-internal-jwt-private.pem`
+- Generate it once from `tisseria-api-gateway`:
 
 ```bash
 ./docs/generate-local-jwt-keys.sh
@@ -41,8 +49,8 @@ The script does not overwrite a key that is already there. Another path is `TISS
 
 | Variable | Where | Usual local value |
 | --- | --- | --- |
-| `TISSERIA_INTERNAL_JWT_ISSUER` | Gateway and every product service | `https://identity.tisseria.local` |
-| `TISSERIA_INTERNAL_JWT_JWKS_URI` | Product services | `http://api.tisseria.com:8888/.well-known/jwks.json` |
+| `TISSERIA_JWT_ISSUER` | Gateway and every product service | `https://identity.tisseria.local` |
+| `TISSERIA_JWT_JWKS_URI` | Product services | `http://api.tisseria.com:8888/.well-known/jwks.json` |
 | `TISSERIA_INTERNAL_JWT_ACCESS_TTL` | Gateway | `900` |
 | `TISSERIA_HUMAN_CLIENT_SECRET` | IAM | the Tisseria human client secret, only on that machine |
 | `TISSERIA_MACHINE_CLIENT_SECRET` | IAM and the gateway | the Tisseria machine client secret, only on that machine |

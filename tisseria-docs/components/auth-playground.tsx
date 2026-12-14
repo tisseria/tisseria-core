@@ -114,8 +114,7 @@ export function AuthPlayground() {
           <span className="sim-method">{current.method}</span> {current.path}
         </pre>
         <pre className="sim-response">
-          {current.status}
-          {'\n'}
+          <span className="sim-status">{current.status}</span>
           {JSON.stringify(current.response, null, 2)}
         </pre>
       </div>

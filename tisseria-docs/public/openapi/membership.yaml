@@ -21,7 +21,7 @@ paths:
       tags: [Membership]
       operationId: listTenantMemberships
       summary: List memberships
-      description: Requires effective permission memberships-read. Any active member who holds it may list. Removed memberships are omitted.
+      description: Requires effective permission memberships-read. Any active member who holds it may list. Removed memberships and platform grants are omitted.
       security:
         - bearerAuth: []
       parameters:
@@ -180,6 +180,60 @@ paths:
           description: Missing effective permission
         '409':
           description: Unknown role or last active principal protected
+  /tenants/{tenantId}/memberships/{membershipId}/profile:
+    patch:
+      tags: [Membership]
+      operationId: updateTenantMembershipProfile
+      summary: Update the person profile behind a membership
+      description: |
+        Requires memberships-edit. The name and phone belong to the person.
+        The same profile is written on every seat of that person. Sessions are not invalidated.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/MembershipId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMembershipProfileRequest'
+      responses:
+        '200':
+          description: Membership after the shared profile was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembershipResponse'
+        '400':
+          description: Invalid name or phone
+        '403':
+          description: Missing effective permission
+  /tenants/{tenantId}/memberships/{membershipId}/seats:
+    get:
+      tags: [Membership]
+      operationId: listTenantMembershipSeats
+      summary: List every seat of the person
+      description: |
+        Requires memberships-read. Lists the person's seats on every product and client.
+        The list shows access. It does not switch the caller's product. Removed seats are omitted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/MembershipId'
+      responses:
+        '200':
+          description: Person profile and seats
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonSeatsResponse'
+        '403':
+          description: Missing effective permission
+        '404':
+          description: Membership was not found
 components:
   parameters:
     TenantId:
@@ -191,6 +245,13 @@ components:
         minLength: 1
     UserId:
       name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    MembershipId:
+      name: membershipId
       in: path
       required: true
       schema:
@@ -248,7 +309,69 @@ components:
           enum: [ACTIVE, SUSPENDED, REMOVED]
         origin:
           type: string
-          enum: [ACCOUNT_OPENING, GRANTED]
+          enum: [ACCOUNT_OPENING, GRANTED, PLATFORM_GRANT]
+    UpdateMembershipProfileRequest:
+      type: object
+      required: [firstName, lastName]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+        lastName:
+          type: string
+          minLength: 1
+        phoneNumber:
+          type: string
+          nullable: true
+          description: Optional. Empty clears the number. Stored as E.164.
+    PersonSeatsResponse:
+      type: object
+      required: [externalId, seats]
+      properties:
+        externalId:
+          type: string
+        username:
+          type: string
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phoneNumber:
+          type: string
+          nullable: true
+        phoneVerified:
+          type: boolean
+          nullable: true
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonSeatResponse'
+    PersonSeatResponse:
+      type: object
+      required: [membershipId, productId, tenantId, roles, state, origin]
+      properties:
+        membershipId:
+          type: string
+        productId:
+          type: string
+        tenantId:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        state:
+          type: string
+          enum: [INVITED, ACTIVATION_PENDING, ACTIVE, SUSPENDED, REMOVED]
+        origin:
+          type: string
+          enum: [ACCOUNT_OPENING, GRANTED, PLATFORM_GRANT]
     MembershipListResponse:
       type: object
       required: [memberships]

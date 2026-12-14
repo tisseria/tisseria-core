@@ -3,9 +3,12 @@ title: Configuration
 description: La configuration locale de tisseria-job.
 ---
 
-`tisseria-job` ne fait pas partie d'IAM. Il ne connaît pas d'événement. Une ligne de configuration est un scheduler. La ligne nomme la base, la collection, l'`eventType`, le produit et le topic Kafka. Le scheduler recopie ce topic. Il envoie `payload` tel quel.
+`tisseria-job` n'est pas une partie d'IAM. Il ne connaît pas d'événement.
 
-Le seul profil pour l'instant est local. Sans profil, aucun scheduler ne démarre.
+- Une ligne de configuration = un scheduler
+- La ligne nomme la base, la collection, l'`eventType`, le produit et le topic Kafka
+- Le scheduler recopie ce topic et envoie `payload` tel quel
+- Seul le profil `local` existe pour l'instant. Sans profil, aucun scheduler ne démarre
 
 ```yaml
 # mvn spring-boot:run -Dspring-boot.run.profiles=local
@@ -28,4 +31,11 @@ tisseria:
         ttl: 7d
 ```
 
-`access-invalidation-escalia` est la première ligne, pas un cas spécial du code. Une ligne plus tard, pour une autre collection et un autre topic, est un autre scheduler. Le [playground Job](/fr/docs/playground/job) parcourt cette ligne : une ligne vide part, un autre produit reste, un acquittement manquant laisse la date vide, et un tick pendant un passage en cours ne fait rien.
+`access-invalidation-escalia` est la première ligne, pas un cas spécial du code. Une autre collection et un autre topic = un autre scheduler.
+
+Le [playground Job](/fr/docs/playground/job) parcourt cette ligne :
+
+- une ligne vide part
+- un autre produit reste
+- un acquittement manquant laisse la date vide
+- un tick pendant un passage en cours ne fait rien

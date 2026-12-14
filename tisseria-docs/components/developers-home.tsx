@@ -66,6 +66,8 @@ function serviceIcon(id: ServiceId) {
       return Terminal;
     case 'platform':
       return ServerCog;
+    case 'products':
+      return Package;
   }
 }
 
@@ -78,7 +80,7 @@ export function DevelopersHome({ lang }: { lang: string }) {
     { href: `${prefix}/docs`, name: 'Guides', text: page.guides, icon: BookOpen },
     { href: `${prefix}/docs/iam`, name: 'API Reference', text: page.api, icon: CodeXml },
     { href: `${prefix}/docs/playground/sign-in`, name: 'Playground', text: page.playground, icon: Terminal },
-    { href: `${prefix}/docs/iam/backend/spring`, name: 'SDK', text: page.sdk, icon: Package },
+    { href: `${prefix}/docs/products/spring`, name: 'SDK', text: page.sdk, icon: Package },
   ];
 
   return (

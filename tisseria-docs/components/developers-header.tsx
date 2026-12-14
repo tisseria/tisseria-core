@@ -11,6 +11,7 @@ import {
   LibraryBig,
   Menu,
   Moon,
+  Package,
   Search,
   Blocks,
   Fingerprint,
@@ -24,10 +25,10 @@ import { useTheme } from 'next-themes';
 import { useEffect, useRef, useState } from 'react';
 
 const NAV_LINKS = [
-  { label: 'Guides', href: '/docs', match: (p: string) => p === '/docs' || p === '/docs/localhost' || p === '/docs/register-a-product' || p === '/docs/terraform' || p === '/docs/add-a-module' || p === '/docs/catalog' || p === '/docs/job' },
+  { label: 'Guides', href: '/docs', match: (p: string) => p === '/docs' || p === '/docs/localhost' || p === '/docs/add-a-module' || p === '/docs/catalog' || p === '/docs/job' },
   { label: 'API Reference', href: '/docs/iam', match: (p: string) => p === '/docs/iam' },
   { label: 'Playground', href: '/docs/playground/sign-in', match: (p: string) => p.startsWith('/docs/playground') },
-  { label: 'SDK', href: '/docs/iam/backend/spring', match: (p: string) => p.startsWith('/docs/iam/backend') },
+  { label: 'SDK', href: '/docs/products/spring', match: (p: string) => p.startsWith('/docs/products') },
   { label: 'Changelog', href: '/docs/changelog', match: (p: string) => p === '/docs/changelog' },
 ] as const;
 
@@ -43,6 +44,8 @@ function serviceIcon(id: ServiceId) {
       return FlaskConical;
     case 'platform':
       return Blocks;
+    case 'products':
+      return Package;
   }
 }
 

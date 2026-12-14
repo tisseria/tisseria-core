@@ -1,4 +1,4 @@
-export type ServiceId = 'iam' | 'job' | 'catalog' | 'playground' | 'platform';
+export type ServiceId = 'iam' | 'job' | 'catalog' | 'playground' | 'platform' | 'products';
 
 export type ServiceShortcut = {
   href: string;
@@ -29,7 +29,6 @@ export const SERVICES: ServiceEntry[] = [
     shortcuts: [
       { href: '/docs/iam', en: 'Public endpoints', fr: 'Points d’accès publics' },
       { href: '/docs/iam/backend/tokens', en: 'Tokens', fr: 'Jetons' },
-      { href: '/docs/iam/backend/spring', en: 'Spring integration', fr: 'Intégration Spring' },
       { href: '/docs/iam/backend/invalidation', en: 'Invalidation', fr: 'Invalidation' },
     ],
   },
@@ -53,10 +52,10 @@ export const SERVICES: ServiceEntry[] = [
     nameFr: 'Catalogue',
     summaryEn: 'Published product ACL and permissions contract resolved by gateway host.',
     summaryFr: 'ACL publiée et contrat de permissions résolu par l’hôte passerelle.',
-    matchPrefixes: ['/docs/catalog', '/docs/register-a-product'],
+    matchPrefixes: ['/docs/catalog'],
     shortcuts: [
       { href: '/docs/catalog', en: 'Catalog contract', fr: 'Contrat catalogue' },
-      { href: '/docs/register-a-product', en: 'Register a product', fr: 'Enregistrer un produit' },
+      { href: '/docs/playground/catalog', en: 'Catalog playground', fr: 'Playground catalogue' },
     ],
   },
   {
@@ -71,6 +70,7 @@ export const SERVICES: ServiceEntry[] = [
       { href: '/docs/playground/registration', en: 'Registration', fr: 'Enregistrement' },
       { href: '/docs/playground/sign-in', en: 'Sign in', fr: 'Connexion' },
       { href: '/docs/playground/call-escalia', en: 'Call Escalia', fr: 'Appeler Escalia' },
+      { href: '/docs/playground/catalog', en: 'Catalog', fr: 'Catalogue' },
       { href: '/docs/playground/product-access', en: 'Product access', fr: 'Accès aux produits' },
       { href: '/docs/playground/roles', en: 'Roles', fr: 'Rôles' },
     ],
@@ -80,13 +80,26 @@ export const SERVICES: ServiceEntry[] = [
     href: '/docs/localhost',
     nameEn: 'Platform & Setup',
     nameFr: 'Plateforme & Setup',
-    summaryEn: 'Local hosts, gateway ports, Terraform provisioning, and module authoring.',
-    summaryFr: 'Hôtes locaux, ports passerelle, Terraform et ajout de modules.',
-    matchPrefixes: ['/docs/localhost', '/docs/terraform', '/docs/add-a-module'],
+    summaryEn: 'Local hosts, gateway ports, and module authoring.',
+    summaryFr: 'Hôtes locaux, ports passerelle et ajout de modules.',
+    matchPrefixes: ['/docs/localhost', '/docs/add-a-module'],
     shortcuts: [
       { href: '/docs/localhost', en: 'LocalHost Config', fr: 'LocalHost Config' },
-      { href: '/docs/terraform', en: 'Terraform', fr: 'Terraform' },
       { href: '/docs/add-a-module', en: 'Add a module', fr: 'Ajouter un module' },
+    ],
+  },
+  {
+    id: 'products',
+    href: '/docs/products/register-a-product',
+    nameEn: 'Products',
+    nameFr: 'Produits',
+    summaryEn: 'Register a product, integrate a Spring Boot backend, and provision app clients.',
+    summaryFr: 'Enregistrer un produit, intégrer un backend Spring Boot et provisionner les app clients.',
+    matchPrefixes: ['/docs/products'],
+    shortcuts: [
+      { href: '/docs/products/register-a-product', en: 'Register a product', fr: 'Enregistrer un produit' },
+      { href: '/docs/products/spring', en: 'Spring integration', fr: 'Intégration Spring' },
+      { href: '/docs/products/terraform', en: 'Terraform', fr: 'Terraform' },
     ],
   },
 ];

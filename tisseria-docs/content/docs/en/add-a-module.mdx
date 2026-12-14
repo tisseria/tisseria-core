@@ -3,9 +3,19 @@ title: Add a module
 description: Publish the next Tisseria API in this site.
 ---
 
-A service is a home card, a short page of public endpoints, and one OpenAPI reference. The shell stays as it is.
+A service is:
 
-1. Add `public/openapi/<id>.yaml`. Paths are the ones callers use on the gateway. Leave out `/internal/` routes. If the gateway already forwards `/api/**`, document those paths unchanged and set the servers to `http://api.tisseria.com:8888` and `http://escalia.api.tisseria.com:8888`.
+- a home card
+- a short page of public endpoints
+- one OpenAPI reference
+
+The shell stays as it is.
+
+1. Add `public/openapi/<id>.yaml`.
+   - Paths = the ones callers use on the gateway
+   - Leave out `/internal/`
+   - If the gateway already forwards `/api/**`, document those paths unchanged
+   - Servers: `http://api.tisseria.com:8888` and `http://escalia.api.tisseria.com:8888`
 2. Add the English page in `content/docs/en/<id>.mdx` and the French page in `content/docs/fr/<id>.mdx`, with the endpoint list and the Redoc reference. Add `example` values on each operation so the right-hand samples are filled:
 
 ```mdx
@@ -21,6 +31,15 @@ full: true
 3. Register the page in `content/docs/en/meta.json` and `content/docs/fr/meta.json`.
 4. Add a card in `app/[lang]/page.tsx`.
 
-Protect the service with `tisseria-iam-lib`. Declare permissions in the catalog when the module has authorization. A new product follows [Register a product](/docs/register-a-product) before any page is added here. Add a gateway host only for that product, and a new route only when the public path is not already `/api/**`.
+Protect the service with `tisseria-iam-lib`. Declare permissions in the catalog when the module has authorization.
 
-A simulation is a page in the Playground menu, in both languages, next to [Registration](/docs/playground/registration). Reuse `Sequence` from `components/iam-playground.tsx`: named scenarios, request, status, JSON body, and a visible Simulation label. Do not call the API from the page.
+- A new product: [Register a product](/docs/products/register-a-product) before any page is added here
+- A gateway host only for that product
+- A new route only when the public path is not already `/api/**`
+
+A simulation is a page in the Playground menu, in both languages, next to [Registration](/docs/playground/registration). Reuse `Sequence` from `components/iam-playground.tsx`:
+
+- named scenarios
+- request, status, JSON body
+- visible Simulation label
+- do not call the API from the page

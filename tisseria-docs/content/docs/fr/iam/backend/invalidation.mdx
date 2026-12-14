@@ -5,11 +5,36 @@ description: La passerelle jette la ligne de contexte après un changement de me
 
 <BackendTabs current="invalidation" />
 
-IAM écrit `AccessContextInvalidated` lorsqu'un membership est suspendu, réactivé, retiré, ou lorsque ses rôles changent. Il écrit aussi un avis par membre actif lorsque la définition d'un rôle qu'il porte encore est remplacée. Ce cas est sur [Rôles](/fr/docs/playground/roles). Le membership garde le même code de rôle. L'événement dit que le contexte d'accès en cache est périmé. Il ne porte ni les nouvelles permissions ni le nouveau contexte.
+IAM écrit `AccessContextInvalidated` lorsque :
 
-La ligne de membership et la ligne d'outbox sont validées ensemble, dans la collection `outbox`. IAM n'envoie pas le message. `tisseria-job` tourne seul. Son scheduler lit les lignes de type `AccessContextInvalidated` pour `escalia` dont `publishedAt` est vide, envoie `payload` tel quel, puis écrit `publishedAt` en date après l'acquittement du broker. Le passage suivant saute cette ligne. Si le broker n'acquitte pas, `publishedAt` reste vide et la ligne repart. Un passage encore en cours laisse passer le tick suivant. La passerelle ne rappelle pas l'outbox. Kafka garde le message jusqu'à l'offset de son consumer. Un `invalidationId` répété est le même avis. Une ligne déjà publiée disparaît au bout de sept jours. Une ligne sans date reste.
+- un membership est suspendu, réactivé ou retiré
+- ses rôles changent
+- la définition d'un rôle qu'il porte encore est remplacée — un avis par membre actif, voir [Rôles](/fr/docs/playground/roles)
 
-Le job local nomme le topic `tisseria.local.iam.escalia.events`. Le scheduler est un service à part, [Job](/fr/docs/job).
+- Le membership garde le même code de rôle
+- L'événement dit que le contexte d'accès en cache est périmé
+- Il ne porte ni les nouvelles permissions ni le nouveau contexte
+
+## Outbox
+
+La ligne de membership et la ligne d'outbox sont validées ensemble, dans la collection `outbox`. IAM n'envoie pas le message. `tisseria-job` tourne seul.
+
+1. Le scheduler lit les lignes `AccessContextInvalidated` pour `escalia` dont `publishedAt` est vide.
+2. Il envoie `payload` tel quel.
+3. Il écrit `publishedAt` en date après l'acquittement du broker.
+
+| Cas | Effet |
+| --- | --- |
+| Passage suivant | saute la ligne déjà publiée |
+| Le broker n'acquitte pas | `publishedAt` reste vide, la ligne repart |
+| Passage encore en cours | le tick suivant passe |
+| `invalidationId` répété | même avis |
+| Ligne déjà publiée | disparaît au bout de sept jours |
+| Ligne sans date | reste |
+
+La passerelle ne rappelle pas l'outbox. Kafka garde le message jusqu'à l'offset de son consumer.
+
+Topic local : `tisseria.local.iam.escalia.events`. Scheduler : [Job](/fr/docs/job).
 
 ```json
 {
@@ -24,6 +49,24 @@ Le job local nomme le topic `tisseria.local.iam.escalia.events`. Le scheduler es
 }
 ```
 
-`reason` vaut `MEMBERSHIP_SUSPENDED`, `MEMBERSHIP_ACTIVATED`, `MEMBERSHIP_REMOVED`, `MEMBERSHIP_ROLES_CHANGED` ou `ROLE_DEFINITION_CHANGED`. `membershipId` est la place dont le contexte a changé.
+`reason` :
 
-Seule la passerelle consomme cet événement. Elle retire la ligne de son cache pour ce produit, ce tenant et ce membership. Le prochain appel humain sur `/api/**` recharge le contexte auprès d'IAM et le joint à la requête dans `X-Tisseria-Access-Context`. La copie de `tisseria-iam-lib` expire à `validUntil` et est remplacée par cette nouvelle ligne. Aucun produit ne consomme Kafka et aucun produit n'appelle `GET /access/context/me/{tenantId}` à chaque requête. La simulation est sur [Invalidation](/fr/docs/playground/invalidation). Rien sur cette page n'appelle la passerelle, IAM ou le broker.
+- `MEMBERSHIP_SUSPENDED`
+- `MEMBERSHIP_ACTIVATED`
+- `MEMBERSHIP_REMOVED`
+- `MEMBERSHIP_ROLES_CHANGED`
+- `ROLE_DEFINITION_CHANGED`
+
+`membershipId` est la place dont le contexte a changé.
+
+## Consommateur
+
+Seule la passerelle consomme cet événement. Elle retire la ligne de cache pour ce produit, ce tenant et ce membership.
+
+Le prochain appel humain sur `/api/**` recharge le contexte auprès d'IAM et le joint dans `X-Tisseria-Access-Context`.
+
+- La copie de `tisseria-iam-lib` expire à `validUntil` et est remplacée par cette nouvelle ligne
+- Aucun produit ne consomme Kafka
+- Aucun produit n'appelle `GET /access/context/me/{tenantId}` à chaque requête
+
+Simulation : [Invalidation](/fr/docs/playground/invalidation).
