@@ -5,7 +5,7 @@ import com.tisseria.iam.generated.api.CollaboratorsApiDelegate
 import com.tisseria.iam.generated.model.CreateCollaboratorRequest
 import com.tisseria.iam.generated.model.CreateCollaboratorResponse
 import com.tisseria.iam.infra.converter.CollaboratorOpenApiConverter
-import com.tisseria.iam.infra.security.CollaboratorPermissions
+import com.tisseria.securitycatalog.permissions.TisseriaPermissions
 import com.tisseria.iam.infra.security.toUserTokenClaims
 import com.tisseria.iam.lib.authz.RequireAllEffectivePermissions
 import org.springframework.http.HttpStatus
@@ -19,7 +19,7 @@ class CollaboratorApiDelegateAdapter(
   private val collaborators: CollaboratorApi,
   private val converter: CollaboratorOpenApiConverter,
 ) : CollaboratorsApiDelegate {
-  @RequireAllEffectivePermissions(CollaboratorPermissions.CREATE)
+  @RequireAllEffectivePermissions(TisseriaPermissions.COLLABORATORS_CREATE)
   override fun createTenantCollaborator(
     tenantId: String,
     createCollaboratorRequest: CreateCollaboratorRequest,

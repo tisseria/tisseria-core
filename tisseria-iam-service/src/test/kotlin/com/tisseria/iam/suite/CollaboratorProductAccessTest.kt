@@ -2,6 +2,7 @@ package com.tisseria.iam.suite
 
 import com.tisseria.iam.application.workflow.AccountAccessGuard
 import com.tisseria.iam.application.workflow.CollaboratorProductAccessService
+import com.tisseria.iam.application.workflow.HumanActingProduct
 import com.tisseria.iam.application.workflow.ProductGrantService
 import com.tisseria.iam.application.workflow.ResolveEffectiveAccessService
 import com.tisseria.iam.domain.api.ProductGrant
@@ -19,6 +20,7 @@ import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.service.EffectiveAccessCalculator
 import com.tisseria.iam.domain.spi.AccessInvalidationOutboxSpi
+import com.tisseria.iam.domain.spi.ActingProductRequestSpi
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.InvalidationIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
@@ -76,6 +78,7 @@ class CollaboratorProductAccessTest {
   }
   private val idSeq = AtomicInteger(10)
   private val invSeq = AtomicInteger(1)
+  private var requestedProduct: String? = null
   private val service = CollaboratorProductAccessService(
     grantStore = grantStore,
     productGrants = productGrants,
@@ -92,6 +95,12 @@ class CollaboratorProductAccessTest {
     invalidationIds = InvalidationIdGeneratorSpi { "inv-${invSeq.incrementAndGet()}" },
     clock = clock,
     platformAuthorityTenant = "local",
+    actingProduct = HumanActingProduct(
+      humans,
+      machines,
+      memberships,
+      ActingProductRequestSpi { requestedProduct },
+    ),
   )
 
   init {
@@ -133,6 +142,8 @@ class CollaboratorProductAccessTest {
     assertThat(escalia.tenants.first { it.tenantId == "gestion-horizon" }.roles).containsExactlyInAnyOrder("MANAGER", "ACCOUNTANT")
     assertThat(escalia.tenants.first { it.tenantId == "immobilier-boreal" }.roles).containsExactly("VIEWER")
     assertThat(escalia.tenants.first { it.tenantId == "gestion-atlas" }.enabled).isFalse()
+    assertThat(memberships.findByExternalId("escalia", "gestion-horizon", "thomas-sub")?.origin)
+      .isEqualTo(MembershipOrigin.PLATFORM_GRANT)
 
     val docflow = view.products.first { it.productId == "docflow" }
     assertThat(docflow.accessibleTenantCount).isEqualTo(0)
@@ -145,6 +156,56 @@ class CollaboratorProductAccessTest {
     assertThat(grantStore.find(ProductGrantKey("tisseria", "thomas-sub", "escalia"))?.grant?.tenantIds)
       .containsExactly("gestion-horizon")
     assertThat(invalidationEvents).isNotEmpty()
+  }
+
+  @Test
+  fun `lists every known tenant and keeps the principal role opened without a grant`() {
+    saveMember(
+      "escalia",
+      "compte-ouvert",
+      "thomas-sub",
+      setOf("OWNER"),
+      origin = MembershipOrigin.ACCOUNT_OPENING,
+    )
+
+    val view = service.get(admin, "local", "thomas-sub")
+    val escalia = view.products.first { it.productId == "escalia" }
+    assertThat(escalia.tenants.map { it.tenantId }).contains(
+      "compte-ouvert",
+      "gestion-atlas",
+      "gestion-horizon",
+      "immobilier-boreal",
+    )
+    val opened = escalia.tenants.first { it.tenantId == "compte-ouvert" }
+    assertThat(opened.enabled).isTrue()
+    assertThat(opened.roles).containsExactly("OWNER")
+    assertThat(escalia.tenants.first { it.tenantId == "gestion-atlas" }.enabled).isFalse()
+    assertThat(grantStore.find(ProductGrantKey("tisseria", "thomas-sub", "escalia"))).isNull()
+
+    val scoped = service.get(claims("grant-admin", "tisseria"), "local", "thomas-sub")
+    assertThat(scoped.products.map { it.productId }).containsExactly("tisseria")
+    assertThat(scoped.products.single().tenants.map { it.tenantId }).containsExactly("local")
+  }
+
+  @Test
+  fun `a platform admin acting on another product still sees every tenant and the opened principal role`() {
+    saveMember("escalia", "gestion-horizon", "platform-admin", setOf("MANAGER"))
+    saveMember(
+      "escalia",
+      "compte-ouvert",
+      "thomas-sub",
+      setOf("OWNER"),
+      origin = MembershipOrigin.ACCOUNT_OPENING,
+    )
+    requestedProduct = "escalia"
+
+    val view = service.get(admin, "local", "thomas-sub")
+    val escalia = view.products.first { it.productId == "escalia" }
+    assertThat(escalia.tenants.map { it.tenantId }).contains("compte-ouvert", "gestion-atlas")
+    val opened = escalia.tenants.first { it.tenantId == "compte-ouvert" }
+    assertThat(opened.enabled).isTrue()
+    assertThat(opened.roles).containsExactly("OWNER")
+    assertThat(escalia.tenants.first { it.tenantId == "gestion-atlas" }.enabled).isFalse()
   }
 
   @Test
@@ -170,6 +231,7 @@ class CollaboratorProductAccessTest {
     roleCodes: Set<String>,
     firstName: String? = null,
     lastName: String? = null,
+    origin: MembershipOrigin = MembershipOrigin.GRANTED,
   ) {
     memberships.save(
       Membership(
@@ -179,7 +241,7 @@ class CollaboratorProductAccessTest {
         externalId = externalId,
         roles = roleCodes,
         state = MembershipState.ACTIVE,
-        origin = MembershipOrigin.GRANTED,
+        origin = origin,
         securityIdentifiers = setOf(externalId),
         firstName = firstName,
         lastName = lastName,

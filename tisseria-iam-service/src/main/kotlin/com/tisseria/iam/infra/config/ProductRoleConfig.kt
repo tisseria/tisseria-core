@@ -1,5 +1,6 @@
 package com.tisseria.iam.infra.config
 
+import com.tisseria.iam.application.workflow.HumanActingProduct
 import com.tisseria.iam.application.workflow.ProductRoleService
 import com.tisseria.iam.domain.api.ProductRoleApi
 import com.tisseria.iam.domain.spi.AccessInvalidationOutboxSpi
@@ -30,6 +31,7 @@ class ProductRoleConfig {
     invalidations: AccessInvalidationOutboxSpi,
     invalidationIds: InvalidationIdGeneratorSpi,
     clock: Clock,
+    actingProduct: HumanActingProduct,
   ): ProductRoleApi =
     ProductRoleService(
       humanClients = humanClients,
@@ -42,5 +44,6 @@ class ProductRoleConfig {
       invalidations = invalidations,
       invalidationIds = invalidationIds,
       clock = clock,
+      actingProduct = actingProduct,
     )
 }

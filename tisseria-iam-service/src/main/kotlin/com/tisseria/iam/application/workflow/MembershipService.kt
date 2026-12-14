@@ -1,14 +1,18 @@
 package com.tisseria.iam.application.workflow
 
 import com.tisseria.iam.domain.api.MembershipApi
+import com.tisseria.iam.domain.api.PersonSeats
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.AccessContextInvalidated
+import com.tisseria.iam.domain.model.ContactRules
 import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
+import com.tisseria.iam.domain.model.Person
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.domain.spi.AccessInvalidationOutboxSpi
+import com.tisseria.iam.domain.spi.PersonRepositorySpi
 import com.tisseria.iam.domain.spi.HumanClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.InvalidationIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
@@ -32,6 +36,8 @@ class MembershipService(
   private val invalidations: AccessInvalidationOutboxSpi,
   private val invalidationIds: InvalidationIdGeneratorSpi,
   private val clock: Clock,
+  private val persons: PersonRepositorySpi,
+  private val actingProduct: HumanActingProduct? = null,
 ) : MembershipApi {
 
   override fun list(caller: UserTokenClaims, tenantId: String): List<Membership> {
@@ -39,7 +45,7 @@ class MembershipService(
     val tenant = requireId(tenantId, "tenantId")
     requireActiveMember(actor, tenant)
     return memberships.listByTenant(actor.productId, tenant)
-      .filter { it.state != MembershipState.REMOVED }
+      .filter { it.state != MembershipState.REMOVED && it.origin != MembershipOrigin.PLATFORM_GRANT }
       .sortedBy { it.membershipId }
   }
 
@@ -150,6 +156,74 @@ class MembershipService(
       requestedRoles,
       "iam.membership.roles_changed product={} tenant={} membershipId={} roleCount=${requestedRoles.size}",
     )
+  }
+
+  override fun updateProfile(
+    caller: UserTokenClaims,
+    tenantId: String,
+    membershipId: String,
+    firstName: String,
+    lastName: String,
+    phoneNumber: String?,
+  ): Membership {
+    val actor = resolveCaller(caller, tenantId)
+    val tenant = requireId(tenantId, "tenantId")
+    requirePrincipal(actor, tenant)
+    val target = requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
+    val phone = ContactRules.phone(phoneNumber)
+    val current = persons.findByExternalId(target.externalId) ?: Person(
+      externalId = target.externalId,
+      username = target.username,
+      email = target.email,
+      phoneNumber = target.phoneNumber,
+      phoneVerified = target.phoneVerified,
+    )
+    val verified =
+      when {
+        phone == null -> null
+        phone == current.phoneNumber -> current.phoneVerified
+        else -> false
+      }
+    val updated =
+      current.copy(
+        firstName = requireId(firstName, "firstName"),
+        lastName = requireId(lastName, "lastName"),
+        phoneNumber = phone,
+        phoneVerified = verified,
+      ).normalized()
+    persons.save(updated)
+    memberships.listByExternalId(updated.externalId).forEach { seat ->
+      memberships.save(updated.applyTo(seat))
+    }
+    log.info(
+      "iam.person.profile_updated externalId={} seatCount={}",
+      updated.externalId,
+      memberships.listByExternalId(updated.externalId).size,
+    )
+    return memberships.findByMembershipId(target.productId, tenant, target.membershipId) ?: updated.applyTo(target)
+  }
+
+  override fun listSeats(caller: UserTokenClaims, tenantId: String, membershipId: String): PersonSeats {
+    val actor = resolveCaller(caller, tenantId)
+    val tenant = requireId(tenantId, "tenantId")
+    requireActiveMember(actor, tenant)
+    val target = requireVisible(actor.productId, tenant, requireId(membershipId, "membershipId"))
+    val person =
+      persons.findByExternalId(target.externalId)
+        ?: Person(
+          externalId = target.externalId,
+          username = target.username,
+          firstName = target.firstName,
+          lastName = target.lastName,
+          email = target.email,
+          phoneNumber = target.phoneNumber,
+          phoneVerified = target.phoneVerified,
+        ).normalized()
+    val seats =
+      memberships.listByExternalId(person.externalId)
+        .filter { it.state != MembershipState.REMOVED }
+        .sortedWith(compareBy({ it.productId }, { it.tenantId }, { it.membershipId }))
+    return PersonSeats(person, seats)
   }
 
   private fun transition(target: Membership, nextState: MembershipState, nextRoles: Set<String>, event: String): Membership {
@@ -296,17 +370,19 @@ class MembershipService(
     return Caller(productId, membershipId = "", externalId = subject)
   }
 
-  private fun resolveHumanProductId(claims: UserTokenClaims): String {
-    if (claims.tokenUse != "access") {
-      throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
-    }
-    val clientId = claims.clientId?.trim().orEmpty()
-    if (machineClients.productCodeForMachineClient(clientId) != null) {
-      throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Membership administration requires a human access token")
-    }
-    return humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
-      ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
-  }
+  private fun resolveHumanProductId(claims: UserTokenClaims): String =
+    actingProduct?.resolve(claims)
+      ?: run {
+        if (claims.tokenUse != "access") {
+          throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
+        }
+        val clientId = claims.clientId?.trim().orEmpty()
+        if (machineClients.productCodeForMachineClient(clientId) != null) {
+          throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Membership administration requires a human access token")
+        }
+        humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
+          ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
+      }
 
   private fun resolveCaller(claims: UserTokenClaims, tenantId: String): Caller {
     val productId = resolveHumanProductId(claims)

@@ -3,7 +3,8 @@ package com.tisseria.iam.usecase
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
-import com.tisseria.iam.infra.security.MembershipPermissions
+import com.tisseria.iam.testutil.MembershipPermissionFixtures
+import com.tisseria.securitycatalog.permissions.TisseriaPermissions
 import com.tisseria.iam.domain.model.ProductIdentityMapping
 import com.tisseria.iam.tester.MembershipTester
 import org.junit.jupiter.api.BeforeEach
@@ -183,8 +184,8 @@ abstract class MembershipUseCase {
   }
 
   private fun knownRoles(productId: String) {
-    tester.givenKnownRole(productId, "OWNER", MembershipPermissions.ALL, principal = true)
-    tester.givenKnownRole(productId, "VIEWER", setOf(MembershipPermissions.READ))
+    tester.givenKnownRole(productId, "OWNER", MembershipPermissionFixtures.ALL, principal = true)
+    tester.givenKnownRole(productId, "VIEWER", setOf(TisseriaPermissions.MEMBERSHIPS_READ))
   }
 
   companion object {

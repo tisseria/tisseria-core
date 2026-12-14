@@ -26,7 +26,7 @@ db.membership.updateOne(
 );
 ```
 
-L’**email** n’est pas stocké sur `membership` ; il est porté par Cognito et exposé via `/auth/me`. Les champs profil côté IAM sont `username`, `firstName`, `lastName`, `phoneNumber`.
+`/auth/me` renvoie le `membershipId` de l'adhésion active et son profil (`username`, `firstName`, `lastName`). Le subject Cognito n'est pas dans cette réponse. Les champs profil côté IAM sont `username`, `firstName`, `lastName`, `phoneNumber`.
 
 Script générique (écrase uniquement les différences) :
 

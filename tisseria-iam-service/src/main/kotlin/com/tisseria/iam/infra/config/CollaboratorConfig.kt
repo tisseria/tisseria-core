@@ -1,6 +1,7 @@
 package com.tisseria.iam.infra.config
 
 import com.tisseria.iam.application.workflow.CollaboratorService
+import com.tisseria.iam.application.workflow.HumanActingProduct
 import com.tisseria.iam.domain.api.CollaboratorApi
 import com.tisseria.iam.domain.api.ProductGrantApi
 import com.tisseria.iam.domain.spi.CollaboratorInvitationPort
@@ -33,6 +34,7 @@ class CollaboratorConfig {
     productGrants: ProductGrantApi,
     unitOfWork: MembershipUnitOfWorkSpi,
     clock: Clock,
+    actingProduct: HumanActingProduct,
   ): CollaboratorApi =
     CollaboratorService(
       humanClients,
@@ -47,5 +49,6 @@ class CollaboratorConfig {
       productGrants,
       unitOfWork,
       clock,
+      actingProduct,
     )
 }

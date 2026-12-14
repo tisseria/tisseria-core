@@ -32,5 +32,6 @@ class GatewayInternalOpenApiConverter {
       productId = mapping.productId,
       subject = mapping.subject,
       membershipId = mapping.membershipId,
+      tenantId = mapping.tenantId,
     )
 }

@@ -32,6 +32,7 @@ class ProductRoleService(
   private val invalidations: AccessInvalidationOutboxSpi,
   private val invalidationIds: InvalidationIdGeneratorSpi,
   private val clock: Clock,
+  private val actingProduct: HumanActingProduct? = null,
 ) : ProductRoleApi {
 
   override fun list(caller: UserTokenClaims): List<ProductRole> {
@@ -154,17 +155,19 @@ class ProductRoleService(
     return normalized
   }
 
-  private fun resolveProduct(claims: UserTokenClaims): String {
-    if (claims.tokenUse != "access") {
-      throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
-    }
-    val clientId = claims.clientId?.trim().orEmpty()
-    if (machineClients.productCodeForMachineClient(clientId) != null) {
-      throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Role governance requires a human access token")
-    }
-    return humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
-      ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
-  }
+  private fun resolveProduct(claims: UserTokenClaims): String =
+    actingProduct?.resolve(claims)
+      ?: run {
+        if (claims.tokenUse != "access") {
+          throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
+        }
+        val clientId = claims.clientId?.trim().orEmpty()
+        if (machineClients.productCodeForMachineClient(clientId) != null) {
+          throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Role governance requires a human access token")
+        }
+        humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
+          ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
+      }
 
   companion object {
     private val log = LoggerFactory.getLogger(ProductRoleService::class.java)

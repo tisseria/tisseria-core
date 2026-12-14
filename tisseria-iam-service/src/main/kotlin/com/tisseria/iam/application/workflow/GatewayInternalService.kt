@@ -57,12 +57,15 @@ class GatewayInternalService(
         log.warn("iam.internal.identity.not_found product={}", normalizedProduct)
         throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "No active membership for product and subject")
       }
-      1 ->
+      1 -> {
+        val seat = activeMemberships.single()
         ProductIdentityMapping(
           productId = normalizedProduct,
           subject = normalizedSubject,
-          membershipId = activeMemberships.single().membershipId,
+          membershipId = seat.membershipId,
+          tenantId = seat.tenantId,
         )
+      }
       else -> {
         log.warn("iam.internal.identity.ambiguous product={} subject={}", normalizedProduct, normalizedSubject)
         throw IamException(IamErrorCode.IDENTITY_NOT_FOUND, "Multiple active memberships for product and subject")

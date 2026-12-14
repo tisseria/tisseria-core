@@ -12,10 +12,10 @@ Content-Type: application/json
 Accept: application/json
 
 {
-  "username": "marie@gmail.com",
-  "email": "marie@gmail.com",
+  "username": "jeanne@gmail.com",
+  "email": "jeanne@gmail.com",
   "password": "Abcd!23456",
-  "consumerReference": "signup-marie"
+  "consumerReference": "signup-marie2"
 }
 
 > {%

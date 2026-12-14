@@ -17,6 +17,17 @@ Fonctionnalité: Administrer les accès aux produits
     Alors ce client n’est pas autorisé pour le périmètre explicite
     Et il est inclus dans un périmètre global attribué séparément
 
+  Scénario: Présenter chaque client connu et le rôle déjà porté sans grant
+    Soit un collaborateur qui a ouvert un client d’un produit et y porte le rôle principal
+    Et aucun grant inter-produits n’autorise ce client
+    Quand un administrateur global consulte l’accès aux produits de ce collaborateur
+    Alors la réponse liste les clients connus de ce produit
+    Et ce client est activé avec le rôle principal
+    Et un siège créé par cet accès porte l’origine PLATFORM_GRANT
+    Et l’annuaire du produit ne le présente pas
+    Et un client sans membership ni grant reste désactivé
+    Et un administrateur limité à un client ne voit que ce client
+
   Scénario: Refuser une attribution hors périmètre
     Soit un administrateur habilité uniquement sur le client A
     Quand il demande un accès global ou un accès au client B

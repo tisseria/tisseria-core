@@ -3,6 +3,7 @@ package com.tisseria.iam.application.workflow
 import com.tisseria.iam.domain.api.AccountProvisioningApi
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
+import com.tisseria.iam.domain.model.ContactRules
 import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
@@ -52,7 +53,7 @@ class AccountProvisioningService(
         required(membershipUsername.orEmpty(), "membershipUsername"),
         required(firstName.orEmpty(), "firstName"),
         required(lastName.orEmpty(), "lastName"),
-        phoneNumber?.let { required(it, "phoneNumber") },
+        ContactRules.phone(phoneNumber),
       )
     } else null
     references.find(productId, reference)?.let { existing ->
@@ -76,7 +77,7 @@ class AccountProvisioningService(
       return existing
     }
     val normalizedUser = required(username, "username")
-    val normalizedEmail = required(email, "email")
+    val normalizedEmail = ContactRules.email(email)
     required(password, "password")
     val client =
       loginClients.loginClientForProduct(productId)
@@ -87,7 +88,7 @@ class AccountProvisioningService(
     val account =
       ProvisionedAccount(
         productId = productId,
-        tenantId = accountIds.nextTenantId(),
+        tenantId = allocateTenantId(productId),
         membershipId = membershipId,
         subject = subject,
         consumerReference = reference,
@@ -111,6 +112,16 @@ class AccountProvisioningService(
       account.consumerReference,
     )
     return account
+  }
+
+  private fun allocateTenantId(productId: String): String {
+    repeat(8) {
+      val candidate = accountIds.nextTenantId()
+      if (!references.occupiesTenant(productId, candidate) && memberships.listByTenant(productId, candidate).isEmpty()) {
+        return candidate
+      }
+    }
+    throw IamException(IamErrorCode.MEMBERSHIP_CONFLICT, "Could not allocate a tenant id")
   }
 
   private fun resolveProduct(caller: UserTokenClaims): String {

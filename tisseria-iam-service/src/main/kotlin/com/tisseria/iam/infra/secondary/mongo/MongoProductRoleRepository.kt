@@ -3,11 +3,14 @@ package com.tisseria.iam.infra.secondary.mongo
 import com.mongodb.client.MongoClient
 import com.mongodb.client.MongoCollection
 import com.mongodb.client.model.Filters
+import com.mongodb.client.model.IndexOptions
+import com.mongodb.client.model.Indexes
 import com.mongodb.client.model.ReplaceOptions
 import com.tisseria.iam.domain.model.ProductRole
 import com.tisseria.iam.domain.model.RolePermission
 import com.tisseria.iam.domain.spi.RoleRepositorySpi
 import org.bson.Document
+import org.bson.types.ObjectId
 
 class MongoProductRoleRepository(
   private val client: MongoClient,
@@ -27,7 +30,7 @@ class MongoProductRoleRepository(
     list(productId).firstOrNull { it.principal }?.code
 
   override fun find(productId: String, code: String): ProductRole? {
-    val document = read(Filters.eq("_id", id(productId, code))) ?: return null
+    val document = read(byProductAndCode(productId, code)) ?: return null
     return toRole(document)
   }
 
@@ -36,30 +39,31 @@ class MongoProductRoleRepository(
 
   override fun save(role: ProductRole) {
     val normalized = role.normalized()
-    val document =
-      Document()
-        .append("_id", id(normalized.productId, normalized.code))
-        .append("productId", normalized.productId)
-        .append("code", normalized.code)
-        .append("name", normalized.name)
-        .append("description", normalized.description)
-        .append("catalogVersion", normalized.catalogVersion)
-        .append("principal", normalized.principal)
-        .append(
-          "permissions",
-          normalized.permissions.map { permission ->
-            Document("code", permission.code)
-              .append("commercialFeature", permission.commercialFeature)
-              .append("copiedFromCatalog", permission.copiedFromCatalog)
-          },
-        )
+    val existing = read(byProductAndCode(normalized.productId, normalized.code))
+    val id = objectId(existing)
+    val document = roleDocument(normalized, id)
     val options = ReplaceOptions().upsert(true)
     val session = MongoMembershipSession.get()
     if (session == null) {
-      collection().replaceOne(Filters.eq("_id", id(normalized.productId, normalized.code)), document, options)
+      collection().replaceOne(Filters.eq("_id", id), document, options)
     } else {
-      collection().replaceOne(session, Filters.eq("_id", id(normalized.productId, normalized.code)), document, options)
+      collection().replaceOne(session, Filters.eq("_id", id), document, options)
     }
+  }
+
+  /** Rewrites legacy `_id` values such as `tisseria|OWNER` to an ObjectId, keeping `code`. */
+  fun migrateLegacyRoleIds() {
+    val legacy = collection().find().into(mutableListOf()).filter { it["_id"] !is ObjectId }
+    for (document in legacy) {
+      val oldId = document["_id"]
+      val copy = Document(document).append("_id", ObjectId())
+      collection().insertOne(copy)
+      collection().deleteOne(Filters.eq("_id", oldId))
+    }
+    collection().createIndex(
+      Indexes.compoundIndex(Indexes.ascending("productId"), Indexes.ascending("code")),
+      IndexOptions().unique(true).name("productId_1_code_1"),
+    )
   }
 
   private fun read(query: org.bson.conversions.Bson): Document? {
@@ -76,7 +80,37 @@ class MongoProductRoleRepository(
   private fun collection(): MongoCollection<Document> =
     client.getDatabase(databaseName).getCollection(COLLECTION)
 
-  private fun id(productId: String, code: String) = "${productId.trim().lowercase()}|${code.trim()}"
+  private fun byProductAndCode(productId: String, code: String) =
+    Filters.and(Filters.eq("productId", productId.trim().lowercase()), Filters.eq("code", code.trim()))
+
+  private fun objectId(existing: Document?): ObjectId {
+    val current = existing?.get("_id")
+    if (current is ObjectId) return current
+    if (current != null) {
+      val session = MongoMembershipSession.get()
+      if (session == null) collection().deleteOne(Filters.eq("_id", current))
+      else collection().deleteOne(session, Filters.eq("_id", current))
+    }
+    return ObjectId()
+  }
+
+  private fun roleDocument(role: ProductRole, id: ObjectId): Document =
+    Document()
+      .append("_id", id)
+      .append("productId", role.productId)
+      .append("code", role.code)
+      .append("name", role.name)
+      .append("description", role.description)
+      .append("catalogVersion", role.catalogVersion)
+      .append("principal", role.principal)
+      .append(
+        "permissions",
+        role.permissions.map { permission ->
+          Document("code", permission.code)
+            .append("commercialFeature", permission.commercialFeature)
+            .append("copiedFromCatalog", permission.copiedFromCatalog)
+        },
+      )
 
   private fun toRole(document: Document): ProductRole {
     val permissions =

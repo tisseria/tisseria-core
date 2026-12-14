@@ -118,8 +118,11 @@ class AuthApiDelegateAdapter(
     return ResponseEntity.noContent().build()
   }
 
-  override fun getAuthMe(): ResponseEntity<AuthenticatedUserResponse> {
-    val user = authenticationContextApi.resolveFromTokenClaims(currentJwt().token.toUserTokenClaims())
+  override fun getAuthMe(xTisseriaTenantId: String?): ResponseEntity<AuthenticatedUserResponse> {
+    val user = authenticationContextApi.resolveFromTokenClaims(
+      currentJwt().token.toUserTokenClaims(),
+      xTisseriaTenantId,
+    )
     return ResponseEntity.ok(openApiConverter.convert(user))
   }
 

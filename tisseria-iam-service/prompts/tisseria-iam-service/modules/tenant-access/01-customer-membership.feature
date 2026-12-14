@@ -3,7 +3,7 @@
 Memberships produit/tenant/personne. Strategies : Hexagonal, Validator, FluentCaseTest.
 
 
-Modéliser la relation **personne ↔ client (tenant) ↔ produit** : une **membership** unique par triplet `(externalId, tenantId, productId)` avec un ou plusieurs **rôles** nommés. L’identifiant interne porté partout (Effective Access, JWT interne `user_id`, API, code collaborateur console) est **`membershipId`**, un code public **`MXXX-XXXX-XXX`** (alphabet Crockford, sans I/L/O/U). **`externalId`** est le `sub` Cognito. Le **tenant** est l’identifiant technique (`tenantId`) au format **`TXXX-XXXX-XXX`** pour les nouveaux clients ; **Customer** est le libellé console (MOD-01). Les identifiants historiques (`mbr-…`, `local`, `tnt-…`) restent acceptés.
+Modéliser la relation **personne ↔ client (tenant) ↔ produit** : une **membership** unique par triplet `(externalId, tenantId, productId)` avec un ou plusieurs **rôles** nommés. L’identifiant interne porté partout (Effective Access, JWT interne `user_id`, API, code collaborateur console) est **`membershipId`**, un code public **`MXXX-XXXX-XXX`** (alphabet Crockford, sans I/L/O/U). **`externalId`** est le `sub` Cognito. Le **tenant** est l’identifiant technique (`tenantId`) au format **`TXX-X-XX`** pour les nouveaux clients ; **Customer** est le libellé console (MOD-01). Les identifiants historiques (`mbr-…`, `local`, `TXXX-XXXX-XXX`, `tnt-…`) restent acceptés.
 
 Un même tenant logique peut apparaître dans **plusieurs produits** via des associations distinctes, **sans duplication ni fusion automatique** des enregistrements.
 
@@ -11,7 +11,7 @@ Un même tenant logique peut apparaître dans **plusieurs produits** via des ass
 
 | Concept | Rôle |
 |---------|------|
-| Personne | Humain identifié par `externalId` (Cognito `sub`) |
+| Personne | Humain identifié par `externalId` (Cognito `sub`). Le document `membership` porte le nom d’usage, le prénom et le nom. L’e-mail et le téléphone restent dans Cognito. |
 | Customer / Tenant | Client dans un espace produit |
 | `membershipId` | Code collaborateur public `MXXX-XXXX-XXX` (principal) |
 | `tenantId` | Code client public `TXXX-XXXX-XXX` |
@@ -23,14 +23,19 @@ Un même tenant logique peut apparaître dans **plusieurs produits** via des ass
 - Créer une membership avec `externalId` + `roles`.
 - Activer, suspendre, retirer une membership.
 - Affecter ou retirer des rôles **existants** compatibles délégation (détail dans `roles-governance`).
-- **Pas** de vue agrégée tous produits / tous clients.
+- Modifier le prénom, le nom et le téléphone de la personne. L’enregistrement réécrit le profil sur chaque siège du même `externalId`. Les sessions ne sont pas invalidées.
+- Lire les sièges de cette personne, tous produits et tous clients. Cette lecture affiche les accès.
+- La fiche identité affiche l'e-mail et, à défaut de numéro déjà connu, le téléphone lus dans Cognito à partir du `sub`. Cette lecture ne les écrit pas dans `membership`.
+- Le sélecteur de la console ne propose que les produits où la personne a un siège actif. Il change de produit sans nouvelle connexion. Le même jeton part avec l'en-tête X-Tisseria-Product. IAM sert ce produit. Sans siège, l'appel est refusé et la session reste sur le produit précédent.
+- Une nouvelle connexion oublie le produit et le client de la session précédente. Le contrôle d'entrée lit le produit de connexion et le client local.
+- `phoneVerified` vaut `true` après confirmation du numéro, `false` quand le numéro est connu mais pas confirmé, et `null` sur les fiches déjà en base. Changer le numéro remet le drapeau à `false`. L’effacer le remet à `null`.
 
 ## Règles métier
 
 - Retrait membership sur un produit : **n’affecte pas** les autres produits pour le même tenant.
 - Suspension ou retrait : invalide droits du contexte concerné (outbox).
 - **Protéger** le dernier propriétaire (OWNER) et le dernier administrateur interne pertinent : retrait interdit si cela laisserait le client sans gouvernance (**seuils exacts à clarifier** avec ROLE).
-- Collection `membership`. `_id` est un ObjectId Mongo. Index unique `(productId, tenantId, externalId)`.
+- Collection `membership`. Un document par `externalId`. `_id` est un ObjectId Mongo. Le profil est à la racine. Chaque entrée de `seats` porte `membershipId`, `productId`, `tenantId`, `roles`, `state` et `origin`. Index unique sur `externalId` et sur `seats.membershipId`. L’e-mail et le téléphone ne sont pas stockés.
 - Accès humain : résolution **uniquement** par `productId` + `externalId` + `tenantId` ; pas de `userId` IAM séparé.
 - Utilisateur sans membership active sur produit + tenant : refus du contexte d'accès (`403`). Un jeton Cognito valide ne fabrique pas de membership ni de rôle `OWNER`.
 
@@ -39,6 +44,7 @@ Un même tenant logique peut apparaître dans **plusieurs produits** via des ass
 - Toute requête porte `productId` ; filtrage systématique.
 - Pas d’élévation de privilège par changement de `tenantId` sans nouvelle session (`session-lifecycle`).
 - Gateway : après Cognito, jeton interne avec `sub` = `externalId` et `user_id` = `membershipId` lorsque la membership est connue.
+- Passerelle : un jeton humain Cognito dont le client n'est pas celui de l'hôte est accepté sur `/api/**` seulement si la personne a un siège actif sur le produit de l'hôte pour le client du chemin. Le JWT interne est émis avec ce produit. Le chargement du contexte envoie `X-Tisseria-Product` égal à ce produit. Sans en-tête, IAM lit le claim `product_id` de ce jeton. Un JWT interne déjà émis pour un autre produit reste refusé sur `/tenants/**`.
 
 ## Cycle de vie membership (états)
 

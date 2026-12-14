@@ -2,6 +2,7 @@ package com.tisseria.iam.infra.config
 
 import com.mongodb.client.MongoClient
 import com.tisseria.iam.application.workflow.AccountAccessGuard
+import com.tisseria.iam.application.workflow.HumanActingProduct
 import com.tisseria.iam.application.workflow.CollaboratorProductAccessService
 import com.tisseria.iam.application.workflow.ProductGrantService
 import com.tisseria.iam.domain.api.CollaboratorProductAccessApi
@@ -57,9 +58,11 @@ class ProductGrantConfig {
     accessGuard: AccountAccessGuard,
     clock: Clock,
     @Value("\${tisseria.iam.product-grants.platform-authority-tenant:}") platformAuthorityTenant: String,
+    actingProduct: HumanActingProduct,
   ): ProductGrantApi = ProductGrantService(
     store, memberships, humans, machines, catalog, effectiveAccess, accessGuard, clock,
     platformAuthorityTenant.trim().takeIf { it.isNotEmpty() },
+    actingProduct,
   )
 
   @Bean
@@ -79,6 +82,7 @@ class ProductGrantConfig {
     invalidationIds: InvalidationIdGeneratorSpi,
     clock: Clock,
     @Value("\${tisseria.iam.product-grants.platform-authority-tenant:}") platformAuthorityTenant: String,
+    actingProduct: HumanActingProduct,
   ): CollaboratorProductAccessApi =
     CollaboratorProductAccessService(
       grantStore = store,
@@ -96,5 +100,6 @@ class ProductGrantConfig {
       invalidationIds = invalidationIds,
       clock = clock,
       platformAuthorityTenant = platformAuthorityTenant.trim().takeIf { it.isNotEmpty() },
+      actingProduct = actingProduct,
     )
 }

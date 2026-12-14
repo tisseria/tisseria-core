@@ -8,10 +8,13 @@ object AuthenticationContextOpenApiTestMapper {
   fun AuthenticatedUserResponse.toDomainUser(): AuthenticatedUser =
     AuthenticatedUser(
       authenticated = authenticated,
-      userId = userId,
+      membershipId = membershipId,
       preferredUsername = preferredUsername,
       email = email,
       username = username,
       productCode = productCode,
+      membershipUsername = membershipUsername,
+      firstName = firstName,
+      lastName = lastName,
     )
 }

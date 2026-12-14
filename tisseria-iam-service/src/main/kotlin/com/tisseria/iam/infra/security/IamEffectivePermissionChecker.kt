@@ -7,6 +7,7 @@ import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import com.tisseria.iam.domain.model.AccessContext
 import com.tisseria.iam.lib.authz.EffectivePermissionChecker
+import com.tisseria.securitycatalog.permissions.TisseriaPermissions
 import com.tisseria.iam.lib.authz.PermissionMatch
 import org.slf4j.LoggerFactory
 import org.springframework.security.core.context.SecurityContextHolder
@@ -65,7 +66,7 @@ class IamEffectivePermissionChecker(
       authentication.token.toUserTokenClaims(),
       ProductGrantKey(sourceProductId.trim().lowercase(), subject.trim(), targetProductId.trim().lowercase()),
     )
-    if (required != ProductGrantPermissions.ADMINISTER || match != PermissionMatch.ANY) {
+    if (required != GRANT_ADMINISTRATION || match != PermissionMatch.ANY) {
       throw IamException(IamErrorCode.ACCESS_DENIED, "Invalid grant administration permission policy")
     }
   }
@@ -108,5 +109,9 @@ class IamEffectivePermissionChecker(
 
   companion object {
     private val log = LoggerFactory.getLogger(IamEffectivePermissionChecker::class.java)
+    private val GRANT_ADMINISTRATION = setOf(
+      TisseriaPermissions.CROSS_PRODUCT_GLOBAL_GRANTS_MANAGE,
+      TisseriaPermissions.CROSS_PRODUCT_TENANT_GRANTS_MANAGE,
+    )
   }
 }

@@ -13,5 +13,8 @@ interface MembershipRepositorySpi : MembershipResolverSpi {
 
   fun listActiveByProductAndExternalId(productId: String, externalId: String): List<Membership>
 
+  /** Every seat of one person, across products and tenants. */
+  fun listByExternalId(externalId: String): List<Membership>
+
   fun save(membership: Membership)
 }

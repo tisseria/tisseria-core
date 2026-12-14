@@ -17,7 +17,7 @@ import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
 import com.tisseria.iam.infra.secondary.inmemory.ScriptedIdentityProvider
-import com.tisseria.iam.infra.security.MembershipPermissions
+import com.tisseria.iam.testutil.MembershipPermissionFixtures
 import com.tisseria.iam.tester.AccountProvisioningTester
 import com.tisseria.iam.testutil.fluent.ProvisionedAccountTesterResult
 import org.assertj.core.api.Assertions.assertThat
@@ -59,7 +59,7 @@ class AccountProvisioningUnitTester : AccountProvisioningTester {
   }
 
   override fun givenPrincipal(productId: String) {
-    roles.put(productId, "OWNER", MembershipPermissions.ALL, principal = true)
+    roles.put(productId, "OWNER", MembershipPermissionFixtures.ALL, principal = true)
   }
 
   override fun provision(

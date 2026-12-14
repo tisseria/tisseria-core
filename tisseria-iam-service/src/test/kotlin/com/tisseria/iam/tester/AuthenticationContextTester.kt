@@ -2,6 +2,7 @@ package com.tisseria.iam.tester
 
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
+import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.UserTokenClaims
 import com.tisseria.iam.testutil.fixture.AuthenticationContextFixtures
 import com.tisseria.iam.testutil.fluent.AuthenticationContextTesterResult
@@ -12,6 +13,10 @@ interface AuthenticationContextTester {
   fun clear()
 
   fun getAuthMe(): AuthenticationContextTesterResult
+
+  fun givenMembership(membership: Membership)
+
+  fun authMe(claims: UserTokenClaims, tenantId: String? = null): AuthenticationContextTesterResult
 
   /**
    * Chemin domaine explicite (UT + helpers). L’IT surcharge les erreurs en HTTP si besoin.

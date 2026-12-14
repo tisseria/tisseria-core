@@ -1,9 +1,12 @@
 package com.tisseria.iam.tester.integration
 
+import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.generated.model.AuthenticatedUserResponse
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
 import com.tisseria.iam.tester.AuthenticationContextHttpTester
 import com.tisseria.iam.tester.AuthenticationContextTester
 import com.tisseria.iam.testutil.assertion.AuthenticationContextHttpAssertions.expectAuthMeHttpContract
+import com.tisseria.iam.testutil.assertion.AuthenticationContextHttpAssertions.expectNoTechnicalSubject
 import com.tisseria.iam.testutil.assertion.AuthenticationContextHttpAssertions.expectInvalidTokenUseForbiddenBody
 import com.tisseria.iam.testutil.assertion.AuthenticationContextHttpAssertions.expectUnauthorized
 import com.tisseria.iam.testutil.assertion.AuthenticationContextHttpAssertions.expectUnknownClientForbiddenBody
@@ -18,6 +21,7 @@ import com.tisseria.iam.infra.security.CognitoJwtClaims
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
 import org.springframework.stereotype.Component
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import tools.jackson.databind.ObjectMapper
 
@@ -31,11 +35,31 @@ class AuthenticationContextIntegrationTester(
   private val objectMapper: ObjectMapper,
   private val securityState: InMemoryAccountSecurityStateStore,
   private val challengeSessions: InMemoryChallengeSessionStore,
+  private val memberships: InMemoryMembershipStore,
 ) : AuthenticationContextTester, AuthenticationContextHttpTester {
 
   override fun clear() {
     securityState.clear()
     challengeSessions.clear()
+    memberships.clear()
+  }
+
+  override fun givenMembership(membership: Membership) {
+    memberships.save(membership)
+  }
+
+  override fun authMe(claims: UserTokenClaims, tenantId: String?): AuthenticationContextTesterResult {
+    val request: MockHttpServletRequestBuilder =
+      get("/api/v1/auth/me")
+        .accept("application/json")
+        .with(accessJwt(claims))
+    if (!tenantId.isNullOrBlank()) {
+      request.header("X-Tisseria-Tenant-Id", tenantId)
+    }
+    val exchange = mockMvc.perform(request).expectNoTechnicalSubject()
+    val body = exchange.andReturn().response.contentAsString
+    val openApi = objectMapper.readValue(body, AuthenticatedUserResponse::class.java)
+    return AuthenticationContextTesterResult(openApi.toDomainUser())
   }
 
   override fun getAuthMe(): AuthenticationContextTesterResult {
@@ -101,15 +125,16 @@ class AuthenticationContextIntegrationTester(
       .andReturn()
   }
 
-  private fun aliceAccessJwt() =
+  private fun aliceAccessJwt() = accessJwt(AuthenticationContextFixtures.aliceAccessTokenClaims())
+
+  private fun accessJwt(claims: UserTokenClaims) =
     jwt().jwt { token ->
-      val claims = AuthenticationContextFixtures.aliceAccessTokenClaims()
       token
         .subject(claims.subject)
         .claim(CognitoJwtClaims.TOKEN_USE, claims.tokenUse)
-        .claim(CognitoJwtClaims.PREFERRED_USERNAME, claims.preferredUsername!!)
-        .claim(CognitoJwtClaims.EMAIL, claims.email!!)
-        .claim(CognitoJwtClaims.USERNAME, claims.username!!)
         .claim(CognitoJwtClaims.CLIENT_ID, claims.clientId!!)
+      claims.username?.let { token.claim(CognitoJwtClaims.USERNAME, it) }
+      claims.preferredUsername?.let { token.claim(CognitoJwtClaims.PREFERRED_USERNAME, it) }
+      claims.email?.let { token.claim(CognitoJwtClaims.EMAIL, it) }
     }
 }

@@ -35,8 +35,10 @@ class CognitoJwtDecoderConfig {
     val cognito = cognitoJwtDecoder(cognitoProperties)
     val internal =
       if (tisseriaProperties.jwt.decoderReady()) {
+        // IAM serves every product: an internal token minted for escalia must decode here too.
         val internalProps =
           tisseriaProperties.copy(
+            productId = "",
             jwt =
               tisseriaProperties.jwt.copy(
                 mode = JwtMode.TISSERIA_INTERNAL,

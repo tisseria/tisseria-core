@@ -12,4 +12,6 @@ data class UserTokenClaims(
     val scopes: List<String> = emptyList(),
     val issuedAt: java.time.Instant? = null,
     val expiresAt: java.time.Instant? = null,
+    /** Claim interne `product_id`, lorsque la passerelle a minté le jeton pour le produit de l'hôte. */
+    val productId: String? = null,
 )

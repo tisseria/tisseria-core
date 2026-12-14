@@ -280,12 +280,35 @@ class AwsCognitoHumanPasswordAuthAdapter(
         }.userAttributes()
       val verified =
         attributes.firstOrNull { it.name() == "email_verified" }?.value()?.trim()?.lowercase() == "true"
-      HumanAuthAttributes(emailVerified = verified)
+      HumanAuthAttributes(emailVerified = verified, email = attribute(attributes, "email"))
     } catch (_: UserNotFoundException) {
       null
     } catch (ex: CognitoIdentityProviderException) {
       throw reject(CognitoOperation.PROVISION, ex)
     }
+
+  override fun humanContactBySubject(client: HumanLoginClientConfig, subject: String): HumanAuthAttributes? {
+    val sub = subject.trim()
+    if (!sub.matches(SUBJECT)) return null
+    return try {
+      val user =
+        cognito.listUsers { request ->
+          request.userPoolId(client.userPoolId).filter("sub = \"$sub\"").limit(1)
+        }.users().firstOrNull() ?: return null
+      val attributes = user.attributes()
+      val emailVerified = attribute(attributes, "email_verified")?.lowercase()
+      val phoneVerified = attribute(attributes, "phone_number_verified")?.lowercase()
+      HumanAuthAttributes(
+        emailVerified = emailVerified?.let { it == "true" },
+        email = attribute(attributes, "email")?.lowercase(),
+        phoneNumber = attribute(attributes, "phone_number"),
+        phoneVerified = phoneVerified?.let { it == "true" },
+      )
+    } catch (ex: CognitoIdentityProviderException) {
+      log.warn("cognito.contact.lookup_failed")
+      null
+    }
+  }
 
   override fun sendEmailAttributeCode(accessToken: String) {
     call(CognitoOperation.EMAIL) {
@@ -505,8 +528,12 @@ class AwsCognitoHumanPasswordAuthAdapter(
   private fun awsError(ex: CognitoIdentityProviderException): String =
     ex.awsErrorDetails()?.errorCode() ?: ex.javaClass.simpleName
 
+  private fun attribute(attributes: List<AttributeType>, name: String): String? =
+    attributes.firstOrNull { it.name() == name }?.value()?.trim()?.takeIf { it.isNotEmpty() }
+
   companion object {
     private val log = LoggerFactory.getLogger(AwsCognitoHumanPasswordAuthAdapter::class.java)
+    private val SUBJECT = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
   }
 
   private data class AuthAttempt(

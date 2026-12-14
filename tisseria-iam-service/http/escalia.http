@@ -1,3 +1,48 @@
+### Escalia — collaborators list
+# Hôte : http-client.env.json → escalia.api.tisseria.com. L'appel tient lieu du BFF.
+# {{access_token}} et {{tenant_id}} viennent de signup.http ou de auth.http.
+# La passerelle échange le jeton humain, joint X-Tisseria-Access-Context,
+# puis route vers escalia-test (8092). make escalia doit tourner.
+# Escalia exige memberships-read, puis IamAccountClient lit
+# GET /tenants/{tenantId}/memberships. IAM retire déjà les sièges PLATFORM_GRANT.
+# Le client les retire encore, pour que le propriétaire ne voie que les
+# collaborateurs ouverts ou créés sur ce produit.
+GET {{host}}/api/v1/tenants/{{tenant_id}}/collaborators
+Accept: application/json
+Authorization: Bearer {{access_token}}
+X-Tisseria-Tenant-Id: {{tenant_id}}
+
+### Escalia — collaborators-create
+# Hôte : http-client.env.json → escalia.api.tisseria.com. L'appel tient lieu du BFF.
+# {{access_token}} et {{tenant_id}} viennent de signup.http ou de auth.http.
+# La passerelle échange le jeton humain, joint X-Tisseria-Access-Context,
+# puis route vers escalia-test (8092). make escalia doit tourner.
+# Escalia exige collaborators-create, puis IamAccountClient enregistre le siège
+# via POST /tenants/{tenantId}/collaborators. IAM écrit username, firstName
+# et lastName à la racine du document membership.
+# L'e-mail et le téléphone ne sont pas écrits dans ce document.
+# Corps : username, firstName, lastName, email, phoneNumber E.164, roles.
+# Pas de sendInvitation ni productAccess.
+# Réponse : le membership enregistré, avec username, firstName et lastName à la racine,
+# plus loginUsername, identityCreated, invitationSent et, une fois, temporaryPassword.
+# OWNER ne peut pas être attribué via cette création.
+# Relancer make catalog-lib, le catalogue, puis escalia-test, et se reconnecter
+# pour rafraîchir le contexte.
+POST {{host}}/api/v1/tenants/{{tenant_id}}/collaborators
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {{access_token}}
+
+
+{
+  "username": "jeanppp.martin",
+  "firstName": "Jeanppp",
+  "lastName": "Martinppp",
+  "email": "jeanrpppp.martin@example.com",
+  "phoneNumber": "+15145551212",
+  "roles": ["RRR"]
+}
+
 ### Escalia — leases-read
 # Hôte : http-client.env.json → escalia.api.tisseria.com. L'appel tient lieu du BFF.
 # {{access_token}} et {{tenant_id}} viennent de signup.http ou de auth.http.

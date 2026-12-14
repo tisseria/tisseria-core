@@ -60,6 +60,8 @@ tisseria:
       database: tisseria-iam
     catalog:
       base-url: ${TISSERIA_IAM_CATALOG_BASE_URL:http://localhost:8080}
+    product-grants:
+      platform-authority-tenant: local
     cognito:
       issuer-uri: https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_5TmrFCr2D
       user-pool-id: ca-central-1_5TmrFCr2D

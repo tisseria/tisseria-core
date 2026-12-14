@@ -13,10 +13,11 @@ import org.springframework.web.client.RestClientResponseException
 
 @Component
 class CognitoOAuthMachineTokenAdapter(
+  restClientBuilder: RestClient.Builder,
   private val objectMapper: ObjectMapper,
 ) : CognitoMachineTokenSpi {
 
-  private val restClient = RestClient.create()
+  private val restClient = restClientBuilder.build()
 
   override fun fetchClientCredentialsToken(
     tokenUri: String,

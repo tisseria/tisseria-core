@@ -6,14 +6,14 @@ import java.security.SecureRandom
 class SecureRandomPublicCodeGenerator(
   private val random: SecureRandom = SecureRandom(),
 ) {
-  fun nextMembershipId(): String = next(PublicRecordCode.MEMBERSHIP_PREFIX)
+  fun nextMembershipId(): String = next(PublicRecordCode.MEMBERSHIP_PREFIX, PublicRecordCode.MEMBERSHIP_PAYLOAD_LENGTH)
 
-  fun nextTenantId(): String = next(PublicRecordCode.TENANT_PREFIX)
+  fun nextTenantId(): String = next(PublicRecordCode.TENANT_PREFIX, PublicRecordCode.TENANT_PAYLOAD_LENGTH)
 
-  private fun next(prefix: Char): String {
+  private fun next(prefix: Char, length: Int): String {
     val payload =
-      buildString(PublicRecordCode.PAYLOAD_LENGTH) {
-        repeat(PublicRecordCode.PAYLOAD_LENGTH) {
+      buildString(length) {
+        repeat(length) {
           append(PublicRecordCode.ALPHABET[random.nextInt(PublicRecordCode.ALPHABET.length)])
         }
       }

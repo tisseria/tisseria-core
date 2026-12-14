@@ -1,5 +1,6 @@
 package com.tisseria.iam.infra.primary.exception
 
+import com.tisseria.iam.domain.exception.ClientFailures
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
 import org.slf4j.LoggerFactory
@@ -22,27 +23,28 @@ class IamExceptionAdvice {
         if (status.is5xxServerError) {
             log.error("iam.request.failed code={} status={}", ex.code, status.value(), ex)
         } else {
-            log.warn("iam.request.rejected code={} status={}", ex.code, status.value())
+            log.warn("iam.request.rejected code={} status={} reason={}", ex.code, status.value(), ex.message)
         }
+        val publicMessage = ClientFailures.message(ex.code, ex.message)
         val body: Map<String, Any> =
             if (authenticationFailure(ex.code)) {
                 mapOf(
                     "status" to "AUTHENTICATION_FAILED",
-                    "error" to mapOf("code" to ex.code.name, "message" to ex.message),
+                    "error" to mapOf("code" to ex.code.name, "message" to publicMessage),
                 )
             } else {
-                mapOf("code" to ex.code.name, "message" to ex.message)
+                mapOf("code" to ex.code.name, "message" to publicMessage)
             }
         return ResponseEntity.status(status).body(body)
     }
 
     @ExceptionHandler(AccessDeniedException::class)
     fun handleAccessDenied(ex: AccessDeniedException): ResponseEntity<Map<String, Any>> {
-        log.warn("iam.request.rejected code={} status=403", IamErrorCode.ACCESS_DENIED)
+        log.warn("iam.request.rejected code={} status=403 reason={}", IamErrorCode.ACCESS_DENIED, ex.message)
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
             mapOf(
                 "code" to IamErrorCode.ACCESS_DENIED.name,
-                "message" to (ex.message ?: "Access denied"),
+                "message" to ClientFailures.NOT_AUTHORIZED,
             ),
         )
     }

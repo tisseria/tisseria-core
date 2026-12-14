@@ -25,6 +25,7 @@ class ProductGrantService(
   private val accessGuard: AccountAccessGuard,
   private val clock: Clock,
   private val platformAuthorityTenant: String?,
+  private val actingProduct: HumanActingProduct? = null,
 ) : ProductGrantApi {
   override fun assertAdministrationScope(caller: UserTokenClaims, key: ProductGrantKey) {
     val identity = callerIdentity(caller)
@@ -79,7 +80,10 @@ class ProductGrantService(
     if (caller.tokenUse != "access" || machines.productCodeForMachineClient(client) != null ||
       caller.expiresAt?.let { !clock.instant().isBefore(it) } == true
     ) denied()
-    val source = humans.productCodeForHumanClient(client)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: denied()
+    val source =
+      actingProduct?.resolve(caller)
+        ?: humans.productCodeForHumanClient(client)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        ?: denied()
     val subject = caller.subject.trim().takeIf { it.isNotEmpty() } ?: denied()
     accessGuard.assertTokenAllowed(caller.username, subject, caller.issuedAt)
     return source to subject

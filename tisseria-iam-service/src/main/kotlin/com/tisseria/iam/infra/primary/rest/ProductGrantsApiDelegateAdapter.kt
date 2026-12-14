@@ -11,8 +11,7 @@ import com.tisseria.iam.generated.model.TargetProductRoleListResponse
 import com.tisseria.iam.generated.model.UpdateCollaboratorTenantAccessRequest
 import com.tisseria.iam.infra.converter.CollaboratorProductAccessOpenApiConverter
 import com.tisseria.iam.infra.converter.ProductGrantOpenApiConverter
-import com.tisseria.iam.infra.security.MembershipPermissions
-import com.tisseria.iam.infra.security.ProductGrantPermissions
+import com.tisseria.securitycatalog.permissions.TisseriaPermissions
 import com.tisseria.iam.infra.security.toUserTokenClaims
 import com.tisseria.iam.lib.authz.RequireAllEffectivePermissions
 import com.tisseria.iam.lib.authz.RequireAnyEffectivePermissions
@@ -32,8 +31,8 @@ class ProductGrantsApiDelegateAdapter(
 ) : ProductGrantsApiDelegate {
   @VerifyProductEligibility("targetProductId")
   @RequireAnyEffectivePermissions(
-    ProductGrantPermissions.GLOBAL_MANAGE,
-    ProductGrantPermissions.TENANT_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_GLOBAL_GRANTS_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_TENANT_GRANTS_MANAGE,
     allowMissingTenant = true,
   )
   override fun getProductGrant(sourceProductId: String, subject: String, targetProductId: String): ResponseEntity<ProductGrant> =
@@ -41,8 +40,8 @@ class ProductGrantsApiDelegateAdapter(
 
   @VerifyProductEligibility("targetProductId")
   @RequireAnyEffectivePermissions(
-    ProductGrantPermissions.GLOBAL_MANAGE,
-    ProductGrantPermissions.TENANT_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_GLOBAL_GRANTS_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_TENANT_GRANTS_MANAGE,
     allowMissingTenant = true,
   )
   override fun replaceProductGrant(
@@ -55,13 +54,13 @@ class ProductGrantsApiDelegateAdapter(
   ))
 
   @VerifyProductEligibility("targetProductId")
-  @RequireAllEffectivePermissions(MembershipPermissions.READ, allowOptionalTenant = true)
+  @RequireAllEffectivePermissions(TisseriaPermissions.MEMBERSHIPS_READ, allowOptionalTenant = true)
   override fun getMyProductGrantDecision(targetProductId: String, tenantId: String?): ResponseEntity<ProductGrantDecision> =
     noStore(converter.toDecision(grants.allows(caller(), targetProductId, tenantId)))
 
   @RequireAnyEffectivePermissions(
-    ProductGrantPermissions.GLOBAL_MANAGE,
-    ProductGrantPermissions.TENANT_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_GLOBAL_GRANTS_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_TENANT_GRANTS_MANAGE,
   )
   override fun listTargetProductRoles(tenantId: String, targetProductId: String): ResponseEntity<TargetProductRoleListResponse> {
     val roles = collaboratorAccess.listTargetRoles(caller(), tenantId, targetProductId)
@@ -69,8 +68,8 @@ class ProductGrantsApiDelegateAdapter(
   }
 
   @RequireAnyEffectivePermissions(
-    ProductGrantPermissions.GLOBAL_MANAGE,
-    ProductGrantPermissions.TENANT_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_GLOBAL_GRANTS_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_TENANT_GRANTS_MANAGE,
   )
   override fun getCollaboratorProductAccess(
     tenantId: String,
@@ -79,8 +78,8 @@ class ProductGrantsApiDelegateAdapter(
     noStore(collaboratorAccessConverter.toResponse(collaboratorAccess.get(caller(), tenantId, subject)))
 
   @RequireAnyEffectivePermissions(
-    ProductGrantPermissions.GLOBAL_MANAGE,
-    ProductGrantPermissions.TENANT_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_GLOBAL_GRANTS_MANAGE,
+    TisseriaPermissions.CROSS_PRODUCT_TENANT_GRANTS_MANAGE,
   )
   override fun updateCollaboratorTenantAccess(
     tenantId: String,

@@ -99,6 +99,7 @@ class GatewayInternalIntegrationTester(
         productId = dto.productId,
         subject = dto.subject,
         membershipId = dto.membershipId,
+        tenantId = dto.tenantId,
       ),
     )
   }

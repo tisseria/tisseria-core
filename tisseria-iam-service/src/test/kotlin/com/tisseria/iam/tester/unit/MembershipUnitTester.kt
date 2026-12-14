@@ -13,6 +13,7 @@ import com.tisseria.iam.domain.spi.MembershipIdGeneratorSpi
 import com.tisseria.iam.infra.secondary.inmemory.DirectMembershipUnitOfWork
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryAccessInvalidationOutbox
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryMembershipStore
+import com.tisseria.iam.infra.secondary.inmemory.InMemoryPersonStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
 import com.tisseria.iam.tester.MembershipTester
@@ -71,6 +72,7 @@ class MembershipUnitTester : MembershipTester {
       invalidations = invalidations,
       invalidationIds = InvalidationIdGeneratorSpi { "inv-${++invalidationSequence}" },
       clock = Clock.fixed(Instant.parse("2026-12-04T12:00:00Z"), ZoneOffset.UTC),
+      persons = InMemoryPersonStore(),
     )
 
   override fun clear() {

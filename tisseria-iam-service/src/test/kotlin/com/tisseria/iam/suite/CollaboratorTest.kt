@@ -176,6 +176,42 @@ class CollaboratorTest {
   }
 
   @Test
+  fun `refuses an email that is not a full address and a phone without a country code`() {
+    bootstrapPrincipal()
+    val email =
+      assertThrows<IamException> {
+        service.create(
+          claims("sub-admin"),
+          "local",
+          CreateCollaboratorCommand("alice", "Alice", "Martin", "alice", null, setOf("MEMBER"), false),
+        )
+      }
+    assertEquals(IamErrorCode.INVALID_REQUEST, email.code)
+    val phone =
+      assertThrows<IamException> {
+        service.create(
+          claims("sub-admin"),
+          "local",
+          CreateCollaboratorCommand("alice", "Alice", "Martin", "alice@example.com", "+4381111111", setOf("MEMBER"), false),
+        )
+      }
+    assertEquals(IamErrorCode.INVALID_REQUEST, phone.code)
+  }
+
+  @Test
+  fun `stores a north american phone as E164`() {
+    bootstrapPrincipal()
+    val created =
+      service.create(
+        claims("sub-admin"),
+        "local",
+        CreateCollaboratorCommand("alice", "Alice", "Martin", "Alice@Example.COM", "438 111 1111", setOf("MEMBER"), false),
+      )
+    assertEquals("alice@example.com", created.membership.email)
+    assertEquals("+14381111111", created.membership.phoneNumber)
+  }
+
+  @Test
   fun `refuses invitation when notification is unavailable`() {
     bootstrapPrincipal()
     assertThrows<IamException> {

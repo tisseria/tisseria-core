@@ -16,4 +16,5 @@ data class ProductIdentityMapping(
   val subject: String,
   val membershipId: String,
   val active: Boolean = true,
+  val tenantId: String? = null,
 )

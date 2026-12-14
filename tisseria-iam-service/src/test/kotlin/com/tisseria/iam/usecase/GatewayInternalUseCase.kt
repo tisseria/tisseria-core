@@ -28,7 +28,7 @@ abstract class GatewayInternalUseCase {
   }
 
   @Test
-  fun `GW-INT-02 resolves cognito subject to membershipId`() {
+  fun `GW-INT-02 resolves cognito subject to membershipId and the tenant of that single seat`() {
     // GIVEN
     tester.givenIdentityMapping(
       ProductIdentityMapping(
@@ -47,6 +47,7 @@ abstract class GatewayInternalUseCase {
       productId = "escalia",
       subject = "cognito-sub-alice-001",
       membershipId = "mbr-alice",
+      tenantId = "tenant-resolve",
     )
   }
 

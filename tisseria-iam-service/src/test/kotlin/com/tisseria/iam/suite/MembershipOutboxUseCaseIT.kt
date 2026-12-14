@@ -21,7 +21,7 @@ import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
 import com.tisseria.iam.infra.secondary.mongo.MongoAccessInvalidationOutbox
 import com.tisseria.iam.infra.secondary.mongo.MongoMembershipRepository
 import com.tisseria.iam.infra.security.CognitoJwtClaims
-import com.tisseria.iam.infra.security.MembershipPermissions
+import com.tisseria.iam.testutil.MembershipPermissionFixtures
 import java.time.Duration
 import java.time.Instant
 import org.assertj.core.api.Assertions.assertThat
@@ -145,7 +145,7 @@ class MembershipOutboxUseCaseIT(
         code = "OWNER",
         name = "OWNER",
         description = "",
-        permissions = MembershipPermissions.ALL.map { RolePermission(code = it) },
+        permissions = MembershipPermissionFixtures.ALL.map { RolePermission(code = it) },
         catalogVersion = "",
         principal = true,
       ),

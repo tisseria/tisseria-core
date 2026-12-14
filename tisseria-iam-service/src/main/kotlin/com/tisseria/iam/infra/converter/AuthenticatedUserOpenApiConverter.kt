@@ -10,11 +10,13 @@ class AuthenticatedUserOpenApiConverter {
   fun convert(user: AuthenticatedUser): AuthenticatedUserResponse =
     AuthenticatedUserResponse(
       authenticated = user.authenticated,
-      userId = user.userId,
+      productCode = user.productCode,
+      membershipId = user.membershipId,
       preferredUsername = user.preferredUsername,
       email = user.email,
       username = user.username,
-      productCode = user.productCode,
+      firstName = user.firstName,
+      lastName = user.lastName,
       membershipUsername = user.membershipUsername,
     )
 }

@@ -45,6 +45,7 @@ class CollaboratorProductAccessService(
   private val invalidationIds: InvalidationIdGeneratorSpi,
   private val clock: Clock,
   private val platformAuthorityTenant: String?,
+  private val actingProduct: HumanActingProduct? = null,
 ) : CollaboratorProductAccessApi {
 
   override fun listTargetRoles(
@@ -55,7 +56,7 @@ class CollaboratorProductAccessService(
     val tenant = requireText(tenantId, "tenantId")
     val target = normalizeProduct(targetProductId)
     val sourceProductId = callerProduct(caller)
-    val globalAdmin = isGlobalAdmin(caller, sourceProductId, tenant)
+    val globalAdmin = isGlobalAdmin(caller, tenant)
     if (!globalAdmin && !hasPermission(caller, sourceProductId, tenant, ProductGrantService.TENANT_MANAGE)) {
       denied()
     }
@@ -69,7 +70,7 @@ class CollaboratorProductAccessService(
     val tenant = requireText(tenantId, "tenantId")
     val normalizedSubject = requireText(subject, "subject")
     val sourceProductId = callerProduct(caller)
-    val globalAdmin = isGlobalAdmin(caller, sourceProductId, tenant)
+    val globalAdmin = isGlobalAdmin(caller, tenant)
     if (!globalAdmin && !hasPermission(caller, sourceProductId, tenant, ProductGrantService.TENANT_MANAGE)) {
       denied()
     }
@@ -125,7 +126,7 @@ class CollaboratorProductAccessService(
     val targetTenant = requireText(targetTenantId, "targetTenantId")
     val sourceProductId = callerProduct(caller)
 
-    val globalAdmin = isGlobalAdmin(caller, sourceProductId, callerTenant)
+    val globalAdmin = isGlobalAdmin(caller, callerTenant)
     if (!globalAdmin) {
       val sameClient = targetTenant == callerTenant
       val canManage = hasPermission(caller, sourceProductId, callerTenant, ProductGrantService.TENANT_MANAGE)
@@ -234,7 +235,7 @@ class CollaboratorProductAccessService(
               externalId = subject,
               roles = requestedRoles,
               state = MembershipState.ACTIVE,
-              origin = MembershipOrigin.GRANTED,
+              origin = MembershipOrigin.PLATFORM_GRANT,
               securityIdentifiers = setOf(subject),
               username = sourceProfile?.username,
               firstName = sourceProfile?.firstName,
@@ -324,18 +325,20 @@ class CollaboratorProductAccessService(
         val membership = membershipsByTenant[tenant]
         val membershipActive =
           membership != null && membership.state in ENABLED_MEMBERSHIP_STATES
+        val membershipBlocksGrant = membership != null && !membershipActive
         val enabled =
-          if (isNative) {
-            membershipActive
-          } else {
-            grant.allows(tenant) && (membership == null || membershipActive)
-          }
+          membershipActive || (!isNative && !membershipBlocksGrant && grant.allows(tenant))
         CollaboratorTenantAccessView(
           tenantId = tenant,
           enabled = enabled,
           membershipId = membership?.membershipId,
           membershipState = membership?.state,
-          roles = if (enabled) membership?.roles.orEmpty().sorted() else emptyList(),
+          roles =
+            membership
+              ?.takeUnless { it.state == MembershipState.REMOVED }
+              ?.roles
+              .orEmpty()
+              .sorted(),
         )
       }
 
@@ -371,19 +374,37 @@ class CollaboratorProductAccessService(
     if (caller.tokenUse != "access" || machines.productCodeForMachineClient(client) != null ||
       caller.expiresAt?.let { !clock.instant().isBefore(it) } == true
     ) denied()
-    val source = humans.productCodeForHumanClient(client)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: denied()
+    val source =
+      actingProduct?.resolve(caller)
+        ?: humans.productCodeForHumanClient(client)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        ?: denied()
     val subject = caller.subject.trim().takeIf { it.isNotEmpty() } ?: denied()
     accessGuard.assertTokenAllowed(caller.username, subject, caller.issuedAt)
     return source
   }
 
-  private fun isGlobalAdmin(caller: UserTokenClaims, sourceProductId: String, callerTenant: String): Boolean {
-    if (sourceProductId != PLATFORM_PRODUCT) return false
+  private fun isGlobalAdmin(caller: UserTokenClaims, callerTenant: String): Boolean {
     val authorityTenant = platformAuthorityTenant?.takeIf { it.isNotBlank() }
-    if (authorityTenant != null && hasPermission(caller, PLATFORM_PRODUCT, authorityTenant, ProductGrantService.GLOBAL_MANAGE)) {
+    if (authorityTenant != null && holdsPlatformPermission(caller, authorityTenant, ProductGrantService.GLOBAL_MANAGE)) {
       return true
     }
-    return hasPermission(caller, PLATFORM_PRODUCT, callerTenant, ProductGrantService.GLOBAL_MANAGE)
+    return holdsPlatformPermission(caller, callerTenant, ProductGrantService.GLOBAL_MANAGE)
+  }
+
+  /**
+   * Le droit de plateforme se lit sur le produit Tisseria, même si la requête agit pour un autre produit.
+   */
+  private fun holdsPlatformPermission(caller: UserTokenClaims, tenant: String, permission: String): Boolean {
+    val acting = actingProduct?.resolve(caller)
+    if (acting == null || acting == PLATFORM_PRODUCT) {
+      return hasPermission(caller, PLATFORM_PRODUCT, tenant, permission)
+    }
+    val subject = caller.subject.trim().takeIf { it.isNotEmpty() } ?: return false
+    val membership = memberships.findByExternalId(PLATFORM_PRODUCT, tenant, subject) ?: return false
+    if (membership.state != MembershipState.ACTIVE) return false
+    if (permission !in roles.resolvePermissions(PLATFORM_PRODUCT, membership.roles)) return false
+    val rule = catalog.findCatalog(PLATFORM_PRODUCT)?.rulesByPermission?.get(permission)
+    return rule == null || !rule.isCommercial
   }
 
   private fun hasPermission(caller: UserTokenClaims, product: String, tenant: String, permission: String): Boolean =

@@ -9,6 +9,7 @@ import com.tisseria.iam.domain.api.ProductGrantApi
 import com.tisseria.iam.domain.api.ProductGrantKey
 import com.tisseria.iam.domain.exception.IamErrorCode
 import com.tisseria.iam.domain.exception.IamException
+import com.tisseria.iam.domain.model.ContactRules
 import com.tisseria.iam.domain.model.Membership
 import com.tisseria.iam.domain.model.MembershipOrigin
 import com.tisseria.iam.domain.model.MembershipState
@@ -43,6 +44,7 @@ class CollaboratorService(
   private val productGrants: ProductGrantApi,
   private val unitOfWork: MembershipUnitOfWorkSpi,
   private val clock: Clock,
+  private val actingProduct: HumanActingProduct? = null,
 ) : CollaboratorApi {
 
   override fun create(caller: UserTokenClaims, tenantId: String, command: CreateCollaboratorCommand): CreatedCollaborator {
@@ -56,8 +58,8 @@ class CollaboratorService(
     val profileUsername = requireText(command.username, "username")
     val firstName = requireText(command.firstName, "firstName")
     val lastName = requireText(command.lastName, "lastName")
-    val email = requireText(command.email, "email").lowercase()
-    val phone = command.phoneNumber?.trim()?.takeIf { it.isNotEmpty() }
+    val email = ContactRules.email(command.email)
+    val phone = ContactRules.phone(command.phoneNumber)
     val requestedRoles = requireRoles(command.roles)
     ensureKnownRoles(productId, requestedRoles)
     if (roles.principalRole(productId)?.trim()?.takeIf { it.isNotEmpty() } in requestedRoles) {
@@ -207,15 +209,17 @@ class CollaboratorService(
     if (unknown.isNotEmpty()) throw IamException(IamErrorCode.UNKNOWN_ROLE, "Role is not registered for the product")
   }
 
-  private fun resolveHumanProductId(claims: UserTokenClaims): String {
-    if (claims.tokenUse != "access") throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
-    val clientId = claims.clientId?.trim().orEmpty()
-    if (machineClients.productCodeForMachineClient(clientId) != null) {
-      throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Collaborator administration requires a human access token")
-    }
-    return humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
-      ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
-  }
+  private fun resolveHumanProductId(claims: UserTokenClaims): String =
+    actingProduct?.resolve(claims)
+      ?: run {
+        if (claims.tokenUse != "access") throw IamException(IamErrorCode.INVALID_TOKEN_USE, "JWT token_use must be access")
+        val clientId = claims.clientId?.trim().orEmpty()
+        if (machineClients.productCodeForMachineClient(clientId) != null) {
+          throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Collaborator administration requires a human access token")
+        }
+        humanClients.productCodeForHumanClient(clientId)?.trim()?.lowercase()
+          ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
+      }
 
   private fun resolveCaller(claims: UserTokenClaims, tenantId: String): Actor {
     val productId = resolveHumanProductId(claims)

@@ -52,6 +52,9 @@ interface IdentityProviderPort {
   /** Attributs d'authentification Cognito (lecture admin), ou null si l'utilisateur est inconnu. */
   fun humanAuthAttributes(client: HumanLoginClientConfig, loginUsername: String): HumanAuthAttributes? = null
 
+  /** E-mail et téléphone Cognito lus par `sub`. Null si la personne est inconnue. N'écrit rien. */
+  fun humanContactBySubject(client: HumanLoginClientConfig, subject: String): HumanAuthAttributes? = null
+
   /** Envoie le code de vérification de l'attribut e-mail avec le jeton d'accès déjà obtenu. */
   fun sendEmailAttributeCode(accessToken: String) = Unit
 

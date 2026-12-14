@@ -244,7 +244,12 @@ class ScriptedIdentityProvider : IdentityProviderPort {
     users[loginUsername.trim()]?.let { "sub-${it.username}" }
 
   override fun humanAuthAttributes(client: HumanLoginClientConfig, loginUsername: String): HumanAuthAttributes? =
-    users[loginUsername.trim()]?.let { HumanAuthAttributes(emailVerified = it.emailVerified) }
+    users[loginUsername.trim()]?.let { HumanAuthAttributes(emailVerified = it.emailVerified, email = it.email) }
+
+  override fun humanContactBySubject(client: HumanLoginClientConfig, subject: String): HumanAuthAttributes? =
+    users.values.firstOrNull { "sub-${it.username}" == subject.trim() }?.let {
+      HumanAuthAttributes(emailVerified = it.emailVerified, email = it.email)
+    }
 
   override fun sendEmailAttributeCode(accessToken: String) {
     usernameFromAccessToken(accessToken)

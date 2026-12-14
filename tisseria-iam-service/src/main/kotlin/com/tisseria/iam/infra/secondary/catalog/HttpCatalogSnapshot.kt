@@ -8,17 +8,13 @@ import com.tisseria.iam.domain.model.PermissionCommercialRule
 import com.tisseria.iam.domain.model.ProductPermissionCatalog
 import com.tisseria.iam.domain.spi.CatalogSnapshotSpi
 import com.tisseria.iam.domain.spi.PermissionCatalogSpi
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import org.slf4j.LoggerFactory
+import org.springframework.web.client.RestClient
 import tools.jackson.databind.ObjectMapper
 
 class HttpCatalogSnapshot(
-  private val baseUrl: String,
+  private val catalog: RestClient,
   private val objectMapper: ObjectMapper,
-  private val http: HttpClient = HttpClient.newHttpClient(),
 ) : CatalogSnapshotSpi, PermissionCatalogSpi {
   override fun findCatalog(productId: String): ProductPermissionCatalog? {
     val snapshot = find(productId) ?: return null
@@ -35,7 +31,7 @@ class HttpCatalogSnapshot(
   }
 
   override fun listProductCodes(): List<String> {
-    val body = getJson("${baseUrl.trimEnd('/')}/api/v1/products") ?: return emptyList()
+    val body = getJson("/api/v1/products") ?: return emptyList()
     return (body["productCodes"] as? List<*>)
       .orEmpty()
       .mapNotNull { it?.toString()?.trim()?.lowercase()?.ifEmpty { null } }
@@ -46,7 +42,7 @@ class HttpCatalogSnapshot(
 
   override fun find(productId: String): CatalogSnapshot? {
     val product = productId.trim().lowercase()
-    val body = getJson("${baseUrl.trimEnd('/')}/api/v1/products/$product/permissions") ?: return null
+    val body = getJson("/api/v1/products/$product/permissions") ?: return null
     val version = body["catalogVersion"]?.toString().orEmpty()
     val permissions =
       (body["permissions"] as? List<*>).orEmpty().mapNotNull { entry ->
@@ -61,25 +57,23 @@ class HttpCatalogSnapshot(
     return CatalogSnapshot(productId = product, version = version, permissions = permissions)
   }
 
-  private fun getJson(uri: String): Map<*, *>? {
-    val response =
-      try {
-        http.send(
-          HttpRequest.newBuilder(URI.create(uri)).GET().build(),
-          HttpResponse.BodyHandlers.ofString(),
-        )
-      } catch (ex: Exception) {
-        log.warn("iam.catalog.fetch_failed uri={}", uri, ex)
-        return null
+  private fun getJson(path: String): Map<*, *>? {
+    return try {
+      catalog.get().uri(path).exchange { _, response ->
+        val status = response.statusCode.value()
+        when (status) {
+          404 -> null
+          200 -> objectMapper.readValue(response.bodyTo(String::class.java), Map::class.java)
+          else -> {
+            log.warn("iam.catalog.fetch_failed uri={} status={}", path, status)
+            null
+          }
+        }
       }
-    if (response.statusCode() == 404) {
-      return null
+    } catch (ex: Exception) {
+      log.warn("iam.catalog.fetch_failed uri={}", path, ex)
+      null
     }
-    if (response.statusCode() != 200) {
-      log.warn("iam.catalog.fetch_failed uri={} status={}", uri, response.statusCode())
-      return null
-    }
-    return objectMapper.readValue(response.body(), Map::class.java)
   }
 
   companion object {

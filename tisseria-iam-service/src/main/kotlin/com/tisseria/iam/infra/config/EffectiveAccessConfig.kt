@@ -1,6 +1,7 @@
 package com.tisseria.iam.infra.config
 
 import com.tisseria.iam.application.workflow.AccountAccessGuard
+import com.tisseria.iam.application.workflow.HumanActingProduct
 import com.tisseria.iam.application.workflow.ResolveEffectiveAccessService
 import com.tisseria.iam.domain.api.ResolveEffectiveAccessApi
 import com.tisseria.iam.domain.service.EffectiveAccessCalculator
@@ -34,6 +35,7 @@ class EffectiveAccessConfig {
     calculator: EffectiveAccessCalculator,
     clock: Clock,
     properties: EffectiveAccessProperties,
+    actingProduct: HumanActingProduct,
   ): ResolveEffectiveAccessApi =
     ResolveEffectiveAccessService(
       humanClientRegistry = humanClientRegistry,
@@ -47,5 +49,6 @@ class EffectiveAccessConfig {
       clock = clock,
       defaultTtl = properties.defaultTtl,
       requiredMachineScope = properties.requiredMachineScope,
+      actingProduct = actingProduct,
     )
 }

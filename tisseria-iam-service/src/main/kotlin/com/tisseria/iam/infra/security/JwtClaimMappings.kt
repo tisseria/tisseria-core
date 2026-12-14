@@ -15,6 +15,7 @@ fun Jwt.toUserTokenClaims(): UserTokenClaims =
         membershipId = getClaimAsString(TisseriaJwtClaimNames.USER_ID),
         issuedAt = issuedAt,
         expiresAt = expiresAt,
+        productId = getClaimAsString(TisseriaJwtClaimNames.PRODUCT_ID),
         scopes =
             getClaimAsString(CognitoJwtClaims.SCOPE)
                 ?.split(' ')

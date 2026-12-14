@@ -1,5 +1,6 @@
 package com.tisseria.iam.infra.config
 
+import com.tisseria.iam.application.workflow.HumanActingProduct
 import com.tisseria.iam.application.workflow.MembershipService
 import com.tisseria.iam.domain.api.MembershipApi
 import com.tisseria.iam.domain.spi.AccessInvalidationOutboxSpi
@@ -9,6 +10,7 @@ import com.tisseria.iam.domain.spi.MachineClientProductRegistrySpi
 import com.tisseria.iam.domain.spi.MembershipIdGeneratorSpi
 import com.tisseria.iam.domain.spi.MembershipRepositorySpi
 import com.tisseria.iam.domain.spi.MembershipUnitOfWorkSpi
+import com.tisseria.iam.domain.spi.PersonRepositorySpi
 import com.tisseria.iam.domain.spi.ProductIdentityMappingSpi
 import com.tisseria.iam.domain.spi.ProductRoleCatalogSpi
 import com.tisseria.iam.infra.secondary.id.SecureRandomPublicCodeGenerator
@@ -37,6 +39,8 @@ class MembershipConfig {
     invalidations: AccessInvalidationOutboxSpi,
     invalidationIds: InvalidationIdGeneratorSpi,
     clock: Clock,
+    persons: PersonRepositorySpi,
+    actingProduct: HumanActingProduct,
   ): MembershipApi =
     MembershipService(
       humanClients = humanClients,
@@ -49,5 +53,7 @@ class MembershipConfig {
       invalidations = invalidations,
       invalidationIds = invalidationIds,
       clock = clock,
+      persons = persons,
+      actingProduct = actingProduct,
     )
 }

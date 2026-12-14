@@ -1,6 +1,10 @@
 spring:
   application:
     name: tisseria-iam-service
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 10s
   security:
     oauth2:
       resourceserver:

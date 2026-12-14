@@ -85,6 +85,13 @@ class InMemoryMembershipStore : MembershipRepositorySpi {
     return byMembershipId.values.map { it.membership }.filter { it.productId == product }
   }
 
+  override fun listByExternalId(externalId: String): List<Membership> {
+    if (unavailable) throw IllegalStateException("Membership store unavailable")
+    val subject = externalId.trim()
+    if (subject.isEmpty()) return emptyList()
+    return byMembershipId.values.map { it.membership }.filter { it.externalId == subject }
+  }
+
   override fun listActiveByProductAndExternalId(productId: String, externalId: String): List<Membership> {
     if (unavailable) throw IllegalStateException("Membership store unavailable")
     val product = productId.trim().lowercase()

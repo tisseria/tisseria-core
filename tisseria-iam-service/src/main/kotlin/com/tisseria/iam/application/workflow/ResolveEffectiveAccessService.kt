@@ -35,6 +35,7 @@ class ResolveEffectiveAccessService(
   private val clock: Clock,
   private val defaultTtl: Duration = DEFAULT_TTL,
   private val requiredMachineScope: String = DEFAULT_MACHINE_SCOPE,
+  private val actingProduct: HumanActingProduct? = null,
 ) : ResolveEffectiveAccessApi {
 
   override fun resolveForHuman(callerClaims: UserTokenClaims, tenantId: String): AccessContext {
@@ -49,7 +50,8 @@ class ResolveEffectiveAccessService(
       throw IamException(IamErrorCode.INVALID_CLIENT_TYPE, "Machine tokens cannot access human access context")
     }
     val productId =
-      humanClientRegistry.productCodeForHumanClient(clientId)?.trim()?.lowercase()
+      actingProduct?.resolve(callerClaims)
+        ?: humanClientRegistry.productCodeForHumanClient(clientId)?.trim()?.lowercase()
         ?: throw IamException(IamErrorCode.UNKNOWN_CLIENT, "Unknown human client_id")
 
     accessGuard.assertTokenAllowed(callerClaims.username, callerClaims.subject, callerClaims.issuedAt)

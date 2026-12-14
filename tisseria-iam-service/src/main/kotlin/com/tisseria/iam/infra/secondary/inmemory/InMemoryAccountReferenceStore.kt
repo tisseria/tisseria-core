@@ -12,6 +12,12 @@ class InMemoryAccountReferenceStore : AccountReferenceStoreSpi {
   override fun find(productId: String, consumerReference: String): ProvisionedAccount? =
     accounts[Key(productId.trim().lowercase(), consumerReference.trim())]
 
+  override fun occupiesTenant(productId: String, tenantId: String): Boolean {
+    val product = productId.trim().lowercase()
+    val tenant = tenantId.trim()
+    return accounts.values.any { it.productId == product && it.tenantId == tenant }
+  }
+
   override fun save(account: ProvisionedAccount) {
     val normalized =
       account.copy(

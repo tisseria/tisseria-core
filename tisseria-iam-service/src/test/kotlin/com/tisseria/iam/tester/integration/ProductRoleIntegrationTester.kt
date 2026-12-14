@@ -18,8 +18,8 @@ import com.tisseria.iam.infra.secondary.inmemory.InMemoryPermissionCatalogStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryProductIdentityMappingStore
 import com.tisseria.iam.infra.secondary.inmemory.InMemoryRolePermissionStore
 import com.tisseria.iam.infra.security.CognitoJwtClaims
-import com.tisseria.iam.infra.security.MembershipPermissions
-import com.tisseria.iam.infra.security.RolePermissions
+import com.tisseria.iam.testutil.MembershipPermissionFixtures
+import com.tisseria.securitycatalog.permissions.TisseriaPermissions
 import com.tisseria.iam.tester.ProductRoleTester
 import com.tisseria.iam.testutil.fluent.ProductRoleTesterResult
 import org.assertj.core.api.Assertions.assertThat
@@ -72,7 +72,7 @@ class ProductRoleIntegrationTester(
     roles.put(
       "escalia",
       "OWNER",
-      MembershipPermissions.ALL + setOf(RolePermissions.READ, RolePermissions.CREATE, RolePermissions.EDIT),
+      MembershipPermissionFixtures.ALL + setOf(TisseriaPermissions.ROLES_READ, TisseriaPermissions.ROLES_CREATE, TisseriaPermissions.ROLES_EDIT),
       principal = true,
     )
     catalogs.put(ProductPermissionCatalog("escalia", emptyMap()))

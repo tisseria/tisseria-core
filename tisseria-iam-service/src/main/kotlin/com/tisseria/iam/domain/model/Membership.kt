@@ -17,6 +17,8 @@ enum class MembershipState {
 enum class MembershipOrigin {
   ACCOUNT_OPENING,
   GRANTED,
+  /** Siège posé par la console Tisseria. Absent de l’annuaire du produit. */
+  PLATFORM_GRANT,
 }
 
 data class Membership(
@@ -34,6 +36,8 @@ data class Membership(
   val phoneNumber: String? = null,
   /** Login email (Cognito); set on administrative creation, not used as the business username. */
   val email: String? = null,
+  /** Copied from the person. Null on seats that predate phone verification. */
+  val phoneVerified: Boolean? = null,
   val createdAt: Instant? = null,
   val lastLoginAt: Instant? = null,
 ) {

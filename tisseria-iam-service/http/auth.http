@@ -6,7 +6,7 @@ Content-Type: application/json
 Accept: application/json
 
 {
-  "username": "marie@gmail.com",
+  "username": "jeanne@gmail.com",
   "password": "Abcd!23456"
 }
 
@@ -113,9 +113,11 @@ Accept: application/json
 Authorization: Bearer {{machine_access_token}}
 
 ### Contexte utilisateur — token Cognito access
+# X-Tisseria-Tenant-Id choisit l'adhésion quand la personne en a plusieurs.
 GET {{host}}/auth/me
 Accept: application/json
 Authorization: Bearer {{access_token}}
+X-Tisseria-Tenant-Id: {{tenant_id}}
 
 ### Sans token — 401
 GET {{host}}/auth/me

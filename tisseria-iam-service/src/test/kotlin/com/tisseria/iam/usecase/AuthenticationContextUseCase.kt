@@ -27,6 +27,35 @@ abstract class AuthenticationContextUseCase {
   }
 
   @Test
+  fun `AUTH-09 a single granted membership replaces the technical subject`() {
+    // GIVEN
+    tester.givenMembership(AuthenticationContextFixtures.andreMembership())
+
+    // WHEN
+    val outcome = tester.authMe(AuthenticationContextFixtures.subjectOnlyAccessTokenClaims())
+
+    // THEN
+    outcome
+      .assertMatchesExpected(AuthenticationContextFixtures.expectedAndreUser())
+      .assertMatchesJsonDocument(AuthenticationContextFixtures.andreAuthMeJson())
+  }
+
+  @Test
+  fun `AUTH-10 tenant header selects the membership when several are active`() {
+    // GIVEN
+    tester.givenMembership(AuthenticationContextFixtures.andreMembership())
+    tester.givenMembership(AuthenticationContextFixtures.otherTenantMembership())
+
+    // WHEN
+    val outcome = tester.authMe(AuthenticationContextFixtures.subjectOnlyAccessTokenClaims(), "local")
+
+    // THEN
+    outcome
+      .assertMatchesExpected(AuthenticationContextFixtures.expectedAndreUser())
+      .assertMatchesJsonDocument(AuthenticationContextFixtures.andreAuthMeJson())
+  }
+
+  @Test
   fun `AUTH-03 id token (token_use=id) is rejected with INVALID_TOKEN_USE`() {
     // WHEN / THEN
     tester.assertInvalidTokenUse()

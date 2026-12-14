@@ -21,8 +21,16 @@
             <artifactId>tisseria-iam-lib</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.tisseria</groupId>
+            <artifactId>tisseria-security-catalog-permissions</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-restclient</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -201,6 +209,9 @@
                 <configuration>
                     <includes>
                         <include>**/*UseCaseUT.*</include>
+                        <include>**/HttpCatalogSnapshotTest.*</include>
+                        <include>**/CollaboratorProductAccessTest.*</include>
+                        <include>**/CognitoJwtDecoderConfigTest.*</include>
                     </includes>
                 </configuration>
             </plugin>

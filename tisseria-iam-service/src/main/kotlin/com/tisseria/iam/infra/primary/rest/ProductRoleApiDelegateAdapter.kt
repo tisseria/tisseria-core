@@ -7,7 +7,7 @@ import com.tisseria.iam.generated.model.ProductRoleListResponse
 import com.tisseria.iam.generated.model.ProductRoleResponse
 import com.tisseria.iam.generated.model.ReplaceProductRoleRequest
 import com.tisseria.iam.infra.converter.ProductRoleOpenApiConverter
-import com.tisseria.iam.infra.security.RolePermissions
+import com.tisseria.securitycatalog.permissions.TisseriaPermissions
 import com.tisseria.iam.infra.security.toUserTokenClaims
 import com.tisseria.iam.lib.authz.RequireAllEffectivePermissions
 import org.springframework.http.ResponseEntity
@@ -21,13 +21,13 @@ class ProductRoleApiDelegateAdapter(
   private val openApiConverter: ProductRoleOpenApiConverter,
 ) : ProductRolesApiDelegate {
 
-  @RequireAllEffectivePermissions(RolePermissions.READ)
+  @RequireAllEffectivePermissions(TisseriaPermissions.ROLES_READ)
   override fun listProductRoles(tenantId: String): ResponseEntity<ProductRoleListResponse> {
     val roles = productRoleApi.list(currentJwt().token.toUserTokenClaims())
     return ResponseEntity.ok(openApiConverter.convertList(roles))
   }
 
-  @RequireAllEffectivePermissions(RolePermissions.CREATE)
+  @RequireAllEffectivePermissions(TisseriaPermissions.ROLES_CREATE)
   override fun createProductRole(
     tenantId: String,
     createProductRoleRequest: CreateProductRoleRequest,
@@ -43,13 +43,13 @@ class ProductRoleApiDelegateAdapter(
     return ResponseEntity.ok(openApiConverter.convert(role))
   }
 
-  @RequireAllEffectivePermissions(RolePermissions.READ)
+  @RequireAllEffectivePermissions(TisseriaPermissions.ROLES_READ)
   override fun getProductRole(tenantId: String, roleCode: String): ResponseEntity<ProductRoleResponse> {
     val role = productRoleApi.get(currentJwt().token.toUserTokenClaims(), roleCode)
     return ResponseEntity.ok(openApiConverter.convert(role))
   }
 
-  @RequireAllEffectivePermissions(RolePermissions.EDIT)
+  @RequireAllEffectivePermissions(TisseriaPermissions.ROLES_EDIT)
   override fun replaceProductRole(
     tenantId: String,
     roleCode: String,
