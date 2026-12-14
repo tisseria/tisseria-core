@@ -1,17 +1,20 @@
-productCode: docflow
-displayName: DocFlow
-catalogVersion: "1.0.4"
+productCode: tisseria
+displayName: Tisseria Platform
+catalogVersion: "1.0.7"
 defaultRole: OWNER
 schemaVersion: "1.0"
-commercialBindings:
-  documents-extract: EXTRACTION
 modules:
   - module: administration
     subModules:
       - id: administration::product-grants
         name: Product grants
         permissions:
+          - cross-product-global-grants-manage
           - cross-product-tenant-grants-manage
+      - id: administration::collaborators
+        name: Collaborators
+        permissions:
+          - collaborators-create
       - id: administration::memberships
         name: Memberships
         permissions:
@@ -20,6 +23,7 @@ modules:
           - memberships-suspend
           - memberships-activate
           - memberships-remove
+          - memberships-edit
           - membership-roles-edit
       - id: administration::roles
         name: Roles
@@ -27,10 +31,3 @@ modules:
           - roles-read
           - roles-create
           - roles-edit
-  - module: documents
-    subModules:
-      - id: documents::extraction
-        name: Extraction
-        permissions:
-          - documents-read
-          - documents-extract

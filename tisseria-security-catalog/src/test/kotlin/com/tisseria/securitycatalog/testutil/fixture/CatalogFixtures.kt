@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Données catalogue alignées sur `src/main/resources/datas/products/escalia.yml`
+ * Données catalogue alignées sur `tisseria-security-catalog-permissions/src/main/resources/datas/products/escalia.yml`
  * (ordre modules / permissions identique au flatten YAML).
  */
 object CatalogFixtures {
@@ -15,9 +15,19 @@ object CatalogFixtures {
     private val escaliaProductShell = ProductCatalog(
         productCode = "escalia",
         displayName = "Escalia",
-        catalogVersion = "1.0.2",
+        catalogVersion = "1.0.7",
         schemaVersion = "1.0",
         permissions = emptyList(),
+    )
+
+    private val productGrants = PermissionEntry(
+        module = "administration",
+        moduleKey = "administration",
+        subModule = "Product grants",
+        subModuleKey = "administration::product-grants",
+        code = "cross-product-tenant-grants-manage",
+        label = "Cross product tenant grants manage",
+        action = "ADMIN",
     )
 
     private val immobilierBauxLeaseRead = PermissionEntry(
@@ -30,35 +40,14 @@ object CatalogFixtures {
         action = "READ",
     )
 
-    private val financePaiementsRead = PermissionEntry(
-        module = "finance",
-        moduleKey = "finance",
-        subModule = "Paiements",
-        subModuleKey = "finance::paiements",
-        code = "payments-read",
-        label = "Payments read",
-        action = "READ",
-    )
-
-    private val automatisationOcrRead = PermissionEntry(
-        module = "automatisation",
-        moduleKey = "automatisation",
-        subModule = "OCR",
-        subModuleKey = "automatisation::ocr",
-        code = "ocr-read",
-        label = "Ocr read",
-        action = "READ",
-    )
-
-    private val financeRapportsExport = PermissionEntry(
-        module = "finance",
-        moduleKey = "finance",
-        subModule = "Rapports",
-        subModuleKey = "finance::rapports",
-        code = "reports-export",
-        label = "Reports export",
-        action = "EXPORT",
-        commercialFeature = "REPORTING",
+    private val collaboratorsCreate = PermissionEntry(
+        module = "administration",
+        moduleKey = "administration",
+        subModule = "Collaborators",
+        subModuleKey = "administration::collaborators",
+        code = "collaborators-create",
+        label = "Collaborators create",
+        action = "WRITE",
     )
 
     private val membershipAdmin = PermissionEntry(
@@ -72,11 +61,14 @@ object CatalogFixtures {
     )
 
     private fun escaliaPermissionEntries(): List<PermissionEntry> = listOf(
+        productGrants,
+        collaboratorsCreate,
         membershipAdmin,
         membershipAdmin.copy(code = "memberships-create", label = "Memberships create", action = "WRITE"),
         membershipAdmin.copy(code = "memberships-suspend", label = "Memberships suspend", action = "WRITE"),
         membershipAdmin.copy(code = "memberships-activate", label = "Memberships activate", action = "WRITE"),
         membershipAdmin.copy(code = "memberships-remove", label = "Memberships remove", action = "DELETE"),
+        membershipAdmin.copy(code = "memberships-edit", label = "Memberships edit", action = "WRITE"),
         membershipAdmin.copy(code = "membership-roles-edit", label = "Membership roles edit", action = "WRITE"),
         membershipAdmin.copy(
             code = "roles-read",
@@ -100,25 +92,6 @@ object CatalogFixtures {
             action = "WRITE",
         ),
         immobilierBauxLeaseRead,
-        immobilierBauxLeaseRead.copy(
-            code = "leases-create",
-            label = "Leases create",
-            action = "WRITE",
-        ),
-        immobilierBauxLeaseRead.copy(
-            code = "leases-delete",
-            label = "Leases delete",
-            action = "DELETE",
-        ),
-        financePaiementsRead,
-        automatisationOcrRead,
-        automatisationOcrRead.copy(
-            code = "ocr-execute",
-            label = "Ocr execute",
-            action = "EXECUTE",
-            commercialFeature = "OCR",
-        ),
-        financeRapportsExport,
     )
 
     fun escaliaCatalog(): ProductCatalog =

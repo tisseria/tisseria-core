@@ -36,6 +36,10 @@
             <artifactId>tisseria-iam-lib</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.tisseria</groupId>
+            <artifactId>tisseria-security-catalog-permissions</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
             <artifactId>kotlin-reflect</artifactId>
         </dependency>
